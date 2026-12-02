@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "packVersion": 2,
+  "license": "CC0-1.0: original procedural CutAgent and user motion-project cues; no third-party recordings.",
+  "sounds": [
+    {
+      "id": "whoosh",
+      "name": "Air whoosh",
+      "description": "A soft sweep for reveals and quick movement.",
+      "asset": "sounds/whoosh.wav",
+      "durationUs": 650000,
+      "sha256": "f7e2713ffd0ae2ce684b50a1aaea701e5fab5aecb79b304a39e822666131674d",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "whip",
+      "name": "Whip",
+      "description": "A fast, sharp swish for a snap cut.",
+      "asset": "sounds/whip.wav",
+      "durationUs": 280000,
+      "sha256": "5c63ba6e741a8c83561c11463937e61ea9c72c8594c17a0abe2db0c46a92fdb8",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "pop",
+      "name": "Pop",
+      "description": "A rounded pop for text and stickers.",
+      "asset": "sounds/pop.wav",
+      "durationUs": 180000,
+      "sha256": "00d2205df5449502ac39e477c802d54c749d31e8bc34f8041204cf6c7943aece",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "click",
+      "name": "Soft click",
+      "description": "A short tap for small highlights.",
+      "asset": "sounds/click.wav",
+      "durationUs": 90000,
+      "sha256": "d2e4dffacdd7b42169858d5ab9efd1adc6d008e55dc4bcd00d2940beff874212",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "impact",
+      "name": "Low impact",
+      "description": "A short low hit for a title or beat.",
+      "asset": "sounds/impact.wav",
+      "durationUs": 650000,
+      "sha256": "49e4e3840f6bf9dba634f8190afd69a13281e45841e0399e40e39926ad72db1f",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "riser",
+      "name": "Mini riser",
+      "description": "A rising sweep leading into the next moment.",
+      "asset": "sounds/riser.wav",
+      "durationUs": 1250000,
+      "sha256": "a5c45183c4483e8ff54aaffde5bd935fdb1aff09008e3b125a341a14433821a0",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "shutter",
+      "name": "Camera shutter",
+      "description": "Two crisp mechanical camera clacks.",
+      "asset": "sounds/shutter.wav",
+      "durationUs": 350000,
+      "sha256": "a8b15f497b5d106aeb5afb2cf150e196034dd18ff0b130a964e042fda8d7993d",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "typing",
+      "name": "Typing",
+      "description": "A short irregular sequence of keyboard clicks.",
+      "asset": "sounds/typing.wav",
+      "durationUs": 2600000,
+      "sha256": "ca8e469f2be1b000f6d03c7a858fb2f5b7edf9cc09275e5a727be846b9bb18d9",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "boom",
+      "name": "Boom",
+      "description": "A deep hit for a stat, reveal or dramatic cut.",
+      "asset": "sounds/boom.wav",
+      "durationUs": 1400000,
+      "sha256": "09bb67d55b32087a50b0fb07c33c5f1597122f0748a129f68433086dd44b7746",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "ding",
+      "name": "Ding",
+      "description": "A bright chime for a result or product benefit.",
+      "asset": "sounds/ding.wav",
+      "durationUs": 900000,
+      "sha256": "fc41025a3222999c4500983d443ba7c9d9bad9117d8e46e16d82c0d6e9475e41",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "swoosh_up",
+      "name": "Swoosh up",
+      "description": "A rising sweep for a photo or text entrance.",
+      "asset": "sounds/swoosh_up.wav",
+      "durationUs": 450000,
+      "sha256": "8dc8c8d9c4d9e85512f011ef39b09ea46a19488e67aebce1ba39741004efffca",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "crowd_cheer",
+      "name": "Crowd cheer",
+      "description": "A synthetic crowd-like cheer wash; no recorded audience.",
+      "asset": "sounds/crowd_cheer.wav",
+      "durationUs": 2200000,
+      "sha256": "aa7a2c36c94900675a21007f99d32dc0fc97ef4bfde802600a6e38e51bc9ca2f",
+      "defaultVolume": 0.7
+    },
+    {
+      "id": "bat_crack",
+      "name": "Bat crack",
+      "description": "A synthetic wooden bat impact for cricket highlights.",
+      "asset": "sounds/bat_crack.wav",
+      "durationUs": 420000,
+      "sha256": "e28442f4281e13664228616b6728d75763ced3f88ed2a1fa0e5fa57003bcd61a",
+      "defaultVolume": 0.7
+    }
+  ]
+}

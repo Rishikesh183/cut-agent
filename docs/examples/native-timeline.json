@@ -1,0 +1,88 @@
+{
+  "format": "cutagent-native",
+  "version": 15,
+  "clips": [
+    {
+      "id": "clip-01",
+      "sourceId": "video-01",
+      "inUs": 1000000,
+      "outUs": 6000000,
+      "speed": 1.0,
+      "volume": 1.0,
+      "muted": false,
+      "transition": {
+        "rightId": "clip-02",
+        "preset": "fade_black",
+        "durationUs": 400000
+      }
+    },
+    {
+      "id": "clip-02",
+      "sourceId": "",
+      "inUs": 0,
+      "outUs": 5000000,
+      "background": {
+        "style": "solid",
+        "color": "#000000",
+        "secondColor": "#6941C6",
+        "angle": 90.0
+      }
+    }
+  ],
+  "titles": [
+    {
+      "id": "text-01",
+      "text": "Today was a great game",
+      "startUs": 0,
+      "endUs": 3000000,
+      "x": 0.5,
+      "y": 0.9,
+      "size": 42.0,
+      "color": "#FFFFFF",
+      "bold": true,
+      "font": "poppins",
+      "alignment": "center",
+      "wrapWidth": 0.85,
+      "capitalize": true,
+      "entrance": {
+        "preset": "pop",
+        "durationUs": 180000
+      }
+    }
+  ],
+  "music": [
+    {
+      "id": "audio-01",
+      "sourceId": "sound-01",
+      "inUs": 2000000,
+      "startUs": 1000000,
+      "endUs": 8000000,
+      "volume": 0.5,
+      "muted": false,
+      "fadeInUs": 250000,
+      "fadeOutUs": 500000
+    }
+  ],
+  "images": [
+    {
+      "id": "overlay-01",
+      "sourceId": "photo-01",
+      "startUs": 1000000,
+      "endUs": 4000000,
+      "x": 0.75,
+      "y": 0.25,
+      "width": 0.35,
+      "opacity": 0.9,
+      "rotation": 0.0
+    }
+  ],
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "cover": false,
+    "ratio": "9:16",
+    "background": "#000000"
+  },
+  "muted": false
+}

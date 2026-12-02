@@ -1,0 +1,6 @@
+Latest APK: CutAgent-0.32.1.apk
+Copy it to your Android 10+ phone and open it from Files.
+Update the existing app without uninstalling to preserve local projects.
+Home > gear > Caption settings: enter your Groq key and optional Gemini key.
+Use Auto or Groq, save, then open an edit > Captions.
+Full build/install instructions: ../docs/BUILDING.md

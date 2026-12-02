@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-bleed artwork: Android crops the 108dp layer into the launcher's icon mask.
+     The padded app_logo foreground left a black square around the circular badge. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/home_logo" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

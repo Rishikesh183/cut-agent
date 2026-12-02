@@ -1,0 +1,157 @@
+{
+  "format": "cutagent-native",
+  "version": 15,
+  "clips": [
+    {
+      "id": "photo-a",
+      "sourceId": "photo-01",
+      "inUs": 0,
+      "outUs": 5000000,
+      "keys": [
+        {
+          "timeUs": 0,
+          "scale": 0.8,
+          "opacity": 0,
+          "blur": 0.7,
+          "maskX": 0,
+          "maskY": 0.5,
+          "easing": "back_out"
+        },
+        {
+          "timeUs": 800000,
+          "scale": 1,
+          "opacity": 1,
+          "blur": 0,
+          "maskX": 1,
+          "maskY": 0.5
+        }
+      ],
+      "mask": {
+        "shape": "linear",
+        "x": 0.5,
+        "y": 0.5
+      },
+      "maskLocal": true,
+      "frame": {
+        "border": 10,
+        "bottom": 32,
+        "color": "#FFFFFF",
+        "shadowOpacity": 0.5,
+        "shadowBlur": 16,
+        "shadowX": 0,
+        "shadowY": 8,
+        "shadowColor": "#000000"
+      },
+      "pointEffects": [
+        {
+          "id": "flash-01",
+          "preset": "flash",
+          "timeUs": 2000000,
+          "durationUs": 300000,
+          "amount": 0.7
+        },
+        {
+          "id": "shake-01",
+          "preset": "shake",
+          "timeUs": 3200000,
+          "durationUs": 250000,
+          "amount": 0.6
+        }
+      ],
+      "transition": {
+        "rightId": "photo-b",
+        "preset": "photo_crossfade",
+        "durationUs": 400000
+      }
+    },
+    {
+      "id": "photo-b",
+      "sourceId": "photo-01",
+      "inUs": 0,
+      "outUs": 5000000,
+      "effects": {
+        "look": "mono"
+      },
+      "geometry": {
+        "scale": 0.9
+      },
+      "frame": {
+        "border": 10,
+        "bottom": 32,
+        "color": "#FFFFFF",
+        "shadowOpacity": 0.5,
+        "shadowBlur": 16,
+        "shadowX": 0,
+        "shadowY": 8,
+        "shadowColor": "#000000"
+      }
+    }
+  ],
+  "titles": [
+    {
+      "id": "headline",
+      "text": "MATCH MOMENT",
+      "font": "anton",
+      "startUs": 0,
+      "endUs": 2000000,
+      "entrance": {
+        "preset": "slam",
+        "durationUs": 300000
+      }
+    },
+    {
+      "id": "stat",
+      "text": "123 runs",
+      "font": "poppins",
+      "startUs": 2000000,
+      "endUs": 5000000,
+      "entrance": {
+        "preset": "count_up",
+        "durationUs": 800000
+      },
+      "counter": {
+        "from": 0,
+        "to": 123,
+        "decimals": 0,
+        "prefix": "",
+        "suffix": " runs"
+      }
+    },
+    {
+      "id": "caption",
+      "text": "Today was a great game",
+      "font": "poppins",
+      "startUs": 5000000,
+      "endUs": 8000000,
+      "entrance": {
+        "preset": "word_reveal",
+        "durationUs": 700000
+      }
+    }
+  ],
+  "images": [],
+  "music": [
+    {
+      "id": "bed",
+      "sourceId": "sound-01",
+      "inUs": 1000000,
+      "startUs": 0,
+      "endUs": 10000000,
+      "volume": 0.3,
+      "fadeInUs": 250000,
+      "fadeOutUs": 500000
+    }
+  ],
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "ratio": "16:9",
+    "fps": 60,
+    "cover": false,
+    "background": "#000000",
+    "fillMode": "blur",
+    "blurFill": 0.6,
+    "blurFillDim": 0.15
+  },
+  "muted": false
+}

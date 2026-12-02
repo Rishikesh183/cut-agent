@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+local.properties
+**/build/
+*.iml
+.kotlin/
+.build-tmp/
+**/__pycache__/
+*.pyc
+caption-api.local.env

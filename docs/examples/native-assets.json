@@ -1,0 +1,41 @@
+[
+  {
+    "id": "video-01",
+    "path": "/data/user/0/com.cutagent.editor/files/sources/video-01",
+    "name": "match-review.mp4",
+    "mime": "video/mp4",
+    "durationUs": 20000000,
+    "width": 1920,
+    "height": 1080,
+    "hasAudio": true,
+    "digest": "",
+    "rotationDegrees": 0,
+    "metadataVersion": 2
+  },
+  {
+    "id": "sound-01",
+    "path": "/data/user/0/com.cutagent.editor/files/sources/sound-01",
+    "name": "voiceover.m4a",
+    "mime": "audio/mp4",
+    "durationUs": 12000000,
+    "width": 0,
+    "height": 0,
+    "hasAudio": true,
+    "digest": "",
+    "rotationDegrees": 0,
+    "metadataVersion": 2
+  },
+  {
+    "id": "photo-01",
+    "path": "/data/user/0/com.cutagent.editor/files/sources/photo-01",
+    "name": "product.png",
+    "mime": "image/png",
+    "durationUs": 5000000,
+    "width": 1080,
+    "height": 1080,
+    "hasAudio": false,
+    "digest": "",
+    "rotationDegrees": 0,
+    "metadataVersion": 2
+  }
+]
