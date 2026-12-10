@@ -22,11 +22,11 @@ class CaptionApiTest {
         cache.put(CaptionResult(provider="GROQ",model="whisper-large-v3",audioHash=sha256(wav),
             cues=listOf(CaptionCue(SECOND,11*SECOND,text))))
         val jobs=CaptionJobs(cache,CaptionApi {_,_,_,_ ->error("Cached speech must not call a provider")}) {_,_ ->wav}
-        val result=jobs.generate(project,mapOf(source.id to source),"main",CaptionConfig(groqKey="test")) {}
-        assertEquals(1,result.third);assertEquals(3,result.first.size)
-        assertTrue(result.first.all {it.text.split(" ").size<=5})
-        assertEquals(text,result.first.joinToString(" ") {it.text})
-        assertEquals(500_000L,result.first.first().startUs);assertEquals(5_500_000L,result.first.last().endUs)
+        val result=jobs.generate(project,mapOf(source.id to source),"main",CaptionConfig(groqKey="test",wordTiming=false)) {}
+        assertEquals(1,result.cachedChunks);assertEquals(3,result.cues.size)
+        assertTrue(result.cues.all {it.text.split(" ").size<=5})
+        assertEquals(text,result.cues.joinToString(" ") {it.text})
+        assertEquals(500_000L,result.cues.first().startUs);assertEquals(5_500_000L,result.cues.last().endUs)
         assertEquals(1,cache.get(sha256(wav),CaptionProvider.GROQ,"whisper-large-v3")!!.cues.size)
     }
     @Test fun `Whisper request sends only correctly named WAV and requests translated timed segments`()=runBlocking {
@@ -75,9 +75,9 @@ class CaptionApiTest {
         val wav=newId().toByteArray()
         val jobs=CaptionJobs(cache,api) {_,_ ->wav}
         val first=jobs.generate(project,mapOf(source.id to source),"main",config) {}
-        assertEquals(2,calls);assertEquals("Cached English",first.first.single().text)
+        assertEquals(2,calls);assertEquals("Cached English",first.cues.single().text)
         val second=jobs.generate(project,mapOf(source.id to source),"main",config) {}
-        assertEquals(2,calls);assertEquals(1,second.third)
+        assertEquals(2,calls);assertEquals(1,second.cachedChunks)
         context.cacheDir.resolve("captions").listFiles()!!.forEach {assertFalse(it.readText().contains("openaiKey"));assertFalse(it.readText().contains("geminiKey"))}
     }
     @Test fun `cancellation never triggers backup or a partial project mutation`()=runBlocking {
@@ -114,10 +114,10 @@ class CaptionApiTest {
         val jobs=CaptionJobs(CaptionCache(RuntimeEnvironment.getApplication()),api) {s,_ ->(salt+s.id).toByteArray()}
         val config=CaptionConfig(groqKey="groq",openAiKey="not-used",geminiKey="gemini")
         val first=jobs.generate(p,mapOf("a" to a,"b" to b),"main",config) {}
-        assertEquals(3,calls.size);assertEquals(1,calls.count {it.contains("groq.com")});assertEquals(listOf("Gemini"),first.second)
-        assertEquals(listOf(0L,SECOND),first.first.map {it.startUs})
+        assertEquals(3,calls.size);assertEquals(1,calls.count {it.contains("groq.com")});assertEquals(listOf("Gemini"),first.providers)
+        assertEquals(listOf(0L,SECOND),first.cues.map {it.startUs})
         val second=jobs.generate(p,mapOf("a" to a,"b" to b),"main",config) {}
-        assertEquals(3,calls.size);assertEquals(2,second.third)
+        assertEquals(3,calls.size);assertEquals(2,second.cachedChunks)
     }
     @Test fun `Groq error with backup disabled does not contact another configured provider`()=runBlocking {
         var calls=0
@@ -126,6 +126,54 @@ class CaptionApiTest {
         val jobs=CaptionJobs(CaptionCache(RuntimeEnvironment.getApplication()),api) {_,_ ->newId().toByteArray()}
         val result=runCatching {jobs.generate(Project(clips=listOf(Clip(sourceId="s",outUs=SECOND))),mapOf("s" to source),"main",CaptionConfig(groqKey="g",geminiKey="m",openAiKey="o",geminiBackup=false)) {}}
         assertEquals(1,calls);assertTrue(result.exceptionOrNull() is CaptionHttpException)
+    }
+    @Test fun `word timing transcribes the same audio with word timestamps and is cached`()=runBlocking {
+        val calls=mutableListOf<String>()
+        val api=CaptionApi {url,headers,_,body ->
+            calls+=url;assertEquals("Bearer groq-key",headers["Authorization"])
+            val wire=body.toString(Charsets.ISO_8859_1)
+            if(url.endsWith("/audio/transcriptions")) {
+                assertTrue(wire.contains("name=\"timestamp_granularities[]\"\r\n\r\nword\r\n"));assertTrue(wire.contains("verbose_json"))
+                CaptionHttpResponse(200,"""{"text":"Virat six","words":[{"word":"Virat","start":0.5,"end":0.9},{"word":"కొట్టాడు","start":1.0,"end":1.6},{"word":"six","start":2.0,"end":2.0}]}""")
+            } else {
+                assertFalse(wire.contains("timestamp_granularities"))
+                CaptionHttpResponse(200,"""{"segments":[{"start":0.2,"end":2.8,"text":"Virat hit six"}]}""")
+            }
+        }
+        val source=Source(id="speech",path="unused",name="Speech",mime="video/mp4",durationUs=3*SECOND,hasAudio=true)
+        val project=Project(clips=listOf(Clip(sourceId=source.id,outUs=3*SECOND)))
+        val wav=newId().toByteArray()
+        val jobs=CaptionJobs(CaptionCache(RuntimeEnvironment.getApplication()),api) {_,_ ->wav}
+        val first=jobs.generate(project,mapOf(source.id to source),"main",CaptionConfig(groqKey="groq-key")) {}
+        assertEquals(listOf("https://api.groq.com/openai/v1/audio/translations","https://api.groq.com/openai/v1/audio/transcriptions"),calls)
+        assertEquals(1,first.timedChunks);assertEquals(1,first.totalChunks)
+        val cue=first.cues.single()
+        assertEquals(listOf(500_000L,1_000_000L,2_000_000L),cue.words)
+        val second=jobs.generate(project,mapOf(source.id to source),"main",CaptionConfig(groqKey="groq-key")) {}
+        assertEquals(2,calls.size);assertEquals(first.cues,second.cues);assertEquals(1,second.timedChunks)
+    }
+    @Test fun `word timing failure keeps captions with estimated timing and can be turned off`()=runBlocking {
+        var transcriptions=0
+        val api=CaptionApi {url,_,_,_ ->
+            if(url.endsWith("/audio/transcriptions")) {transcriptions++;CaptionHttpResponse(500,"down")}
+            else CaptionHttpResponse(200,"""{"segments":[{"start":0.2,"end":1.8,"text":"Still captioned"}]}""")
+        }
+        val source=Source(id="s",path="unused",name="s",mime="video/mp4",durationUs=2*SECOND,hasAudio=true)
+        val project=Project(clips=listOf(Clip(sourceId="s",outUs=2*SECOND)))
+        val jobs=CaptionJobs(CaptionCache(RuntimeEnvironment.getApplication()),api) {_,_ ->newId().toByteArray()}
+        val failed=jobs.generate(project,mapOf("s" to source),"main",CaptionConfig(groqKey="g")) {}
+        assertEquals("Still captioned",failed.cues.single().text);assertTrue(failed.cues.single().words.isEmpty())
+        assertEquals(0,failed.timedChunks);assertEquals(1,transcriptions)
+        jobs.generate(project,mapOf("s" to source),"main",CaptionConfig(groqKey="g",wordTiming=false)) {}
+        assertEquals(1,transcriptions)
+    }
+    @Test fun `word timing uses only the chosen Whisper service`() {
+        assertEquals(CaptionProvider.GROQ,CaptionConfig(groqKey="g",geminiKey="m").timingProvider())
+        assertNull(CaptionConfig(preferred="gemini",groqKey="g",geminiKey="m").timingProvider())
+        assertEquals(CaptionProvider.OPENAI,CaptionConfig(preferred="openai",openAiKey="o").timingProvider())
+        assertEquals("https://whisper.example/v1/audio/transcriptions",
+            CaptionConfig(preferred="hosted",hostedUrl="https://whisper.example/v1/audio/translations",hostedToken="t").hostedTranscriptionUrl())
+        assertNull(CaptionConfig(preferred="hosted",hostedUrl="https://whisper.example/translate",hostedToken="t").timingProvider())
     }
     private fun gemini(reason: String,text: String)=buildJsonObject {
         putJsonArray("candidates") {add(buildJsonObject {put("finishReason",reason);putJsonObject("content") {putJsonArray("parts") {add(buildJsonObject {put("text",text)})}}})}

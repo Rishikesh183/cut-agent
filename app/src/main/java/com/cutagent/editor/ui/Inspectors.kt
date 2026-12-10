@@ -246,6 +246,7 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
     var wordStyle by remember {mutableStateOf(title.wordStyle)}
     var capitalize by remember {mutableStateOf(title.capitalize)}
     var captionPresetPicked by remember {mutableStateOf(false)}
+    var picked by remember {mutableStateOf<String?>(null)}
     var rotation by remember {mutableFloatStateOf(title.rotation)};var scale by remember {mutableFloatStateOf(title.scale)}
     var wrap by remember {mutableFloatStateOf(title.wrapWidth)}
     var alignment by remember {mutableStateOf(title.alignment)};var font by remember {mutableStateOf(title.font)}
@@ -260,29 +261,36 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
         TextEntryField(text,{text=it},requestKeyboard=autoFocusText,maxHeight=textFieldHeight)
     }
     if(section in listOf("Style","All")) {
-        Text("Caption presets",color=Muted,fontSize=11.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            com.cutagent.editor.captions.Captioning.styles.forEach {(id,label) ->OutlinedButton(onClick={
-                val preset=com.cutagent.editor.captions.Captioning.preset(title,id)
-                color=preset.color;decoration=preset.decoration;wordStyle=preset.wordStyle;font=preset.font;bold=preset.bold
-                enter=preset.entrance;captionPresetPicked=true
-            }) {Text(label,fontSize=11.sp)}}
-            TextButton(onClick={decoration=TextDecoration();wordStyle=CaptionWordStyle()}) {Text("Plain")}
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("Caption presets",color=Muted,fontSize=11.sp,modifier=Modifier.weight(1f))
+            TextButton(onClick={decoration=TextDecoration();wordStyle=CaptionWordStyle();picked=null}) {Text("Plain")}
+        }
+        CaptionPresetRow(picked) {choice ->
+            val preset=com.cutagent.editor.captions.Captioning.preset(title,choice.id)
+            color=preset.color;decoration=preset.decoration;wordStyle=preset.wordStyle;font=preset.font;bold=preset.bold
+            enter=preset.entrance;captionPresetPicked=true;picked=choice.id
         }
         Toggle("Capitalize · ALL CAPS",capitalize,{capitalize=it})
         FontPicker(vm,font,bold) {font=it}
         Toggle("Bold",bold,{bold=it})
         Adjust("Font size",size,12f..180f,{size=it})
         if(wordStyle.pattern=="none") ColorWheelPicker(color) {color=it}
-        else CaptionStyleControls(color,wordStyle,{color=it},{wordStyle=it},capitalize=capitalize)
+        else CaptionStyleControls(color,wordStyle,{color=it},{wordStyle=it},capitalize=capitalize,font=font,bold=bold,decoration=decoration)
         Toggle("Text background",decoration.background.isNotEmpty(),{decoration=decoration.copy(background=if(it) "#000000" else "")})
         if(decoration.background.isNotEmpty()) {
             ColorWheelPicker(decoration.background) {decoration=decoration.copy(background=it)}
             Adjust("Background opacity",decoration.backgroundOpacity,0f..1f,{decoration=decoration.copy(backgroundOpacity=it)})
             Adjust("Background padding",decoration.padding,0f..48f,{decoration=decoration.copy(padding=it)})
+            Choice("Background shape",listOf("One block","Each line"),if(decoration.backgroundMode=="lines") "Each line" else "One block",
+                {decoration=decoration.copy(backgroundMode=if(it=="Each line") "lines" else "block")})
         }
         Adjust("Outline width",decoration.strokeWidth,0f..12f,{decoration=decoration.copy(strokeWidth=it)})
         if(decoration.strokeWidth>0) ColorWheelPicker(decoration.strokeColor) {decoration=decoration.copy(strokeColor=it)}
+        Choice("Shadow",listOf("None","Soft","Hard","Glow"),decoration.shadow.replaceFirstChar {it.uppercase()},{decoration=decoration.copy(shadow=it.lowercase())})
+        if(decoration.shadow in listOf("hard","glow")) {
+            Text(if(decoration.shadow=="glow") "Glow color" else "Shadow color",color=Muted,fontSize=11.sp)
+            ColorWheelPicker(decoration.shadowColor) {decoration=decoration.copy(shadowColor=it)}
+        }
     }
     if(section in listOf("Layout","All")) {
         Choice("Alignment",listOf("left","center","right"),alignment,{alignment=it;if(wrap==0f) wrap=.85f})
@@ -340,9 +348,9 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
             entrance=if(enter!=title.entrance) enter else current.entrance)
         "Layout" ->current.copy(wrapWidth=wrap,alignment=alignment)
         "Effects" ->current.copy(entrance=enter,exit=exit,counter=counter())
-        "Timing" ->current.copy(startUs=parse(start),endUs=parse(end))
+        "Timing" ->current.retimed(parse(start),parse(end))
         "Position" ->current.copy(x=x,y=y,scale=scale,rotation=rotation)
-        else ->current.copy(text=text,startUs=parse(start),endUs=parse(end),x=x,y=y,size=size,bold=bold,color=color,
+        else ->current.retimed(parse(start),parse(end)).copy(text=text,x=x,y=y,size=size,bold=bold,color=color,
             entrance=enter,exit=exit,rotation=rotation,scale=scale,wrapWidth=wrap,alignment=alignment,font=font,decoration=decoration,wordStyle=wordStyle,capitalize=capitalize,counter=counter())
     }
     AutoSave(vm) {p ->if(wholeCaptionGroup) CaptionStyleEdits.apply(p,title,updated(title),captionPresetPicked)

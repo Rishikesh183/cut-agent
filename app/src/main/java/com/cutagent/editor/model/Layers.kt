@@ -70,7 +70,7 @@ object Layers {
             images=p.images.map {if(it.id==id) it.copy(startUs=it.startUs+delta,endUs=it.endUs+delta) else it})
     }
     fun trim(p: Project,id: String,startUs: Long,endUs: Long): Project =p.copy(
-        titles=p.titles.map {if(it.id==id) it.copy(startUs=startUs,endUs=endUs) else it},
+        titles=p.titles.map {if(it.id==id) it.retimed(startUs,endUs) else it},
         images=p.images.map {if(it.id==id) {
             val delta=startUs-it.startUs
             it.copy(startUs=startUs,endUs=endUs,inUs=(it.inUs+kotlin.math.round(delta*it.speed.toDouble()).toLong()).coerceAtLeast(0),sourceOutUs=if(endUs==it.endUs) it.sourceOutUs else null,

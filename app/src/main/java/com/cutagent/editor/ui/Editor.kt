@@ -157,6 +157,12 @@ private const val PLAYING_CLOCK_MS=40L
                 Tool(Icons.Outlined.AutoAwesome,"AI graphics",!vm.busy && vm.project.durationUs>0) {vm.player?.pause();vm.flushAutoSave();motionOpen=true}
                 Tool(Icons.Outlined.ContentCut,"Split",(vm.selectedClip!=null || selectedImage!=null)&&!vm.busy) { val id=vm.selected!!;val t=vm.playhead.longValue;vm.edit("Layer split") {if(it.clips.any {c ->c.id==id}) Edits.split(it,id,t) else Layers.split(it,id,t)} }
                 Tool(Icons.Outlined.Tune,"Edit",vm.selected!=null && !vm.busy) {detailsExpanded=true;quickTool=null}
+                val selectedMuted=Edits.muted(vm.project,vm.sources,vm.selected)
+                Tool(if(selectedMuted==true) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,if(selectedMuted==true) "Unmute" else "Mute",
+                    selectedMuted!=null && !vm.busy) {
+                    val id=vm.selected!!;val mute=selectedMuted!=true
+                    vm.edit(if(mute) "Sound muted" else "Sound on") {Edits.setMuted(it,id,mute)}
+                }
                 if(selectedTitle!=null) Tool(Icons.Outlined.Edit,"Edit text",!vm.busy) {openTool("Text")}
                 if(selectedImage!=null) Tool(Icons.Outlined.SwapHoriz,"Replace",!vm.busy) {vm.player?.pause();replacement.launch(arrayOf("image/*","video/*"))}
                 Tool(Icons.Outlined.PersonOutline,"Remove BG",raster&&!vm.busy) {openTool("Cutout")}
@@ -254,6 +260,12 @@ private const val PLAYING_CLOCK_MS=40L
         FilledIconButton(onClick={vm.togglePlay()},enabled=vm.player!=null,modifier=Modifier.size(if(compact) 36.dp else 42.dp)) {Icon(if(vm.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(vm.playing) "Pause" else "Play")}
         Spacer(Modifier.weight(1f))
         Text("${timecode(vm.playhead.longValue)} / ${timecode(vm.project.durationUs)}",fontSize=10.sp,color=Muted)
+        val allMuted=vm.project.muted
+        IconButton(onClick={vm.edit(if(allMuted) "Whole edit sound on" else "Whole edit muted") {it.copy(muted=!allMuted)}},
+            enabled=!vm.busy && vm.project.clips.isNotEmpty(),modifier=Modifier.size(36.dp)) {
+            Icon(if(allMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,if(allMuted) "Unmute whole edit" else "Mute whole edit",
+                Modifier.size(20.dp),tint=if(allMuted) MaterialTheme.colorScheme.error else LocalContentColor.current)
+        }
         IconButton(onClick=onFullscreen,enabled=vm.player!=null,modifier=Modifier.size(40.dp)) {Icon(Icons.Outlined.Fullscreen,"Full screen preview")}
     }
     if (!compact) PreviewSeekSlider(vm, Modifier.fillMaxWidth().padding(horizontal=16.dp).height(25.dp))

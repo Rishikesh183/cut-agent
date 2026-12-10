@@ -126,6 +126,20 @@ object Edits {
         if(it.id!=id) it else it.copy(speed=speed,keys=it.keys.map { k -> k.copy(timeUs=(k.timeUs*it.speed/speed).roundToLong()) },pointEffects=PointEffects.retime(it.pointEffects,it.speed/speed.toDouble()))
     }))
     fun delete(p: Project,id: String): Project = ClipTransitions.prune(clampLayers(p.copy(clips=p.clips.filterNot { it.id==id },titles=p.titles.filterNot { it.id==id },music=p.music.filterNot { it.id==id },images=p.images.filterNot {it.id==id})))
+    /** Mute state of the clip, video overlay or audio layer [id]; null when that item has no sound to mute. */
+    fun muted(p: Project,sources: Map<String,Source>,id: String?): Boolean? {
+        if(id==null) return null
+        fun audible(sourceId: String)=sources[sourceId]?.let {!it.image && it.hasAudio}==true
+        p.clips.firstOrNull {it.id==id}?.let {return if(it.background==null && audible(it.sourceId)) it.muted else null}
+        p.images.firstOrNull {it.id==id}?.let {return if(audible(it.sourceId)) it.muted else null}
+        p.music.firstOrNull {it.id==id}?.let {return it.muted}
+        return null
+    }
+    /** Mutes or unmutes one item's own sound; volume is kept so unmuting restores the previous level. */
+    fun setMuted(p: Project,id: String,muted: Boolean): Project = p.copy(
+        clips=p.clips.map {if(it.id==id) it.copy(muted=muted) else it},
+        images=p.images.map {if(it.id==id) it.copy(muted=muted) else it},
+        music=p.music.map {if(it.id==id) it.copy(muted=muted) else it})
     fun reorder(p: Project,id: String,direction: Int): Project {
         val clips=p.clips.toMutableList(); val i=clips.indexOfFirst { it.id==id }; val j=i+direction
         if(i>=0 && j in clips.indices) { val c=clips.removeAt(i); clips.add(j,c) }

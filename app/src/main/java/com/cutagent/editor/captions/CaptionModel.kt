@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 import java.net.URI
 import kotlin.math.roundToLong
 
-@Serializable data class CaptionCue(val startUs: Long,val endUs: Long,val text: String)
+/** words: optional start time of each word of [text], on the same clock as startUs; empty when only phrase timing is known. */
+@Serializable data class CaptionCue(val startUs: Long,val endUs: Long,val text: String,val words: List<Long> =emptyList())
 @Serializable data class CaptionResult(val schemaVersion: Int=1,val provider: String,val model: String,
     val audioHash: String,val sourceLanguage: String="auto",val targetLanguage: String="en",
     val timing: String="phrase",val cues: List<CaptionCue>)
@@ -15,7 +16,7 @@ enum class CaptionProvider(val label: String) {GROQ("Groq"),HOSTED("Hosted Whisp
 /** Kept out of project/history/export JSON. toString never prints credentials. */
 @Serializable data class CaptionConfig(val preferred: String="auto",val hostedUrl: String="",val hostedToken: String="",
     val openAiKey: String="",val geminiKey: String="",val geminiModel: String="gemini-3.1-flash-lite",val geminiBackup: Boolean=true,
-    val groqKey: String="") {
+    val groqKey: String="",val wordTiming: Boolean=true) {
     override fun toString()="CaptionConfig(preferred=$preferred, credentials=redacted)"
     fun validate() {
         require(preferred in listOf("auto","groq","hosted","openai","gemini"))
@@ -39,6 +40,20 @@ enum class CaptionProvider(val label: String) {GROQ("Groq"),HOSTED("Hosted Whisp
         require(configured(primary)) {"Configure ${primary.label} in Caption settings first."}
         return listOf(primary)+if(geminiBackup && primary!=CaptionProvider.GEMINI && configured(CaptionProvider.GEMINI)) listOf(CaptionProvider.GEMINI) else emptyList()
     }
+    /** Word timestamps come only from Whisper transcription, never from translation, so speech-synced highlights cost
+     * one extra transcription request per chunk. Only the primary service is used: audio never goes to a service
+     * the creator did not choose, and Gemini has no word timestamps. */
+    fun timingProvider(): CaptionProvider? {
+        if(!wordTiming) return null
+        return when(val primary=routes().first()) {
+            CaptionProvider.GROQ,CaptionProvider.OPENAI ->primary
+            CaptionProvider.HOSTED ->primary.takeIf {hostedTranscriptionUrl()!=null}
+            CaptionProvider.GEMINI ->null
+        }
+    }
+    /** A hosted OpenAI-compatible server's transcription endpoint, derived from its translation endpoint. */
+    fun hostedTranscriptionUrl(): String?=endpoint(hostedUrl).takeIf {it.endsWith("/audio/translations")}
+        ?.removeSuffix("/audio/translations")?.plus("/audio/transcriptions")
     companion object {
         /** A full HTTPS endpoint; never put a key in the URL or follow redirects. */
         fun endpoint(value: String): String {
@@ -51,6 +66,10 @@ enum class CaptionProvider(val label: String) {GROQ("Groq"),HOSTED("Hosted Whisp
     }
 }
 
+/** One caption look: font, colors, word pattern and plate/outline/shadow. capitalize is the suggested ALL CAPS default. */
+data class CaptionPreset(val id: String,val label: String,val font: String,val bold: Boolean,val color: String,
+    val wordStyle: CaptionWordStyle,val decoration: TextDecoration,val entrance: String="pop",val capitalize: Boolean=true)
+
 data class SpeechSlice(val sourceId: String,val inUs: Long,val outUs: Long,val timelineStartUs: Long,val speed: Float=1f)
 data class SpeechChunk(val slice: SpeechSlice,val coreStartUs: Long,val coreEndUs: Long,val fromUs: Long,val toUs: Long) {
     val durationUs get()=toUs-fromUs
@@ -61,14 +80,42 @@ data class SpeechChunk(val slice: SpeechSlice,val coreStartUs: Long,val coreEndU
         val end=minOf(coreEndUs,fromUs+cue.endUs)
         if(end<=start) return null
         fun time(us: Long)=slice.timelineStartUs+((us-slice.inUs)/slice.speed.toDouble()).roundToLong()
-        return cue.copy(startUs=time(start),endUs=time(end))
+        return cue.copy(startUs=time(start),endUs=time(end),words=cue.words.map {time(fromUs+it)})
     }
 }
 object Captioning {
     const val CHUNK_US=60*SECOND
     const val CONTEXT_US=SECOND
-    val styles=listOf("alternating" to "Alternating words","spotlight" to "Word spotlight",
-        "box" to "White on black","outline" to "White outline","yellow" to "Yellow highlight")
+    /** Trending looks first (word-by-word, heavy display faces), then the original classics. */
+    val presets=listOf(
+        CaptionPreset("bold_pop","Bold pop","montserrat_black",true,"#FFFFFF",
+            CaptionWordStyle(pattern="karaoke",highlightColor="#F7C204",emphasisScale=1.15f),TextDecoration(strokeWidth=3f,shadow="hard")),
+        CaptionPreset("word_build","Word by word","montserrat_black",true,"#FFFFFF",
+            CaptionWordStyle(pattern="reveal",highlightColor="#3DFF8B",emphasisScale=1.12f),TextDecoration(strokeWidth=3f,shadow="hard"),entrance="none"),
+        CaptionPreset("beast","Beast","luckiest_guy",false,"#FFFFFF",
+            CaptionWordStyle(pattern="karaoke",highlightColor="#FFE14D",emphasisScale=1.2f),TextDecoration(strokeWidth=5f,shadow="hard")),
+        CaptionPreset("karaoke","Karaoke fill","poppins",true,"#FFFFFF",
+            CaptionWordStyle(pattern="progress",highlightColor="#FFD60A"),TextDecoration(strokeWidth=2.5f,shadow="hard")),
+        CaptionPreset("neon","Neon glow","lilita_one",false,"#FFFFFF",
+            CaptionWordStyle(pattern="focus",highlightColor="#FFFFFF"),TextDecoration(shadow="glow",shadowColor="#00D9FF")),
+        CaptionPreset("line_box","Line boxes","poppins",true,"#111111",
+            CaptionWordStyle(pattern="karaoke",highlightColor="#E5243B",emphasisScale=1f),
+            TextDecoration(background="#FFFFFF",backgroundOpacity=1f,padding=2f,cornerRadius=10f,shadow="none",backgroundMode="lines")),
+        CaptionPreset("sport","Sport","kanit_italic",true,"#FFFFFF",
+            CaptionWordStyle(pattern="spotlight",highlightColor="#1D4ED8",padding=5f,cornerRadius=4f),TextDecoration(strokeWidth=1.5f)),
+        CaptionPreset("comic","Comic","bangers",false,"#FFFFFF",
+            CaptionWordStyle(pattern="alternating",secondaryColor="#FFD60A",emphasisScale=1.2f),TextDecoration(strokeWidth=4f,shadow="hard")),
+        CaptionPreset("clean","Clean","bricolage",true,"#FFFFFF",
+            CaptionWordStyle(pattern="focus",highlightColor="#FFFFFF"),
+            TextDecoration(background="#000000",backgroundOpacity=.55f,padding=2f,cornerRadius=12f,shadow="none",backgroundMode="lines"),capitalize=false),
+        CaptionPreset("alternating","Alternating words","poppins",true,"#FFFFFF",CaptionWordStyle(pattern="alternating"),TextDecoration(strokeWidth=2f)),
+        CaptionPreset("spotlight","Word spotlight","poppins",true,"#FFFFFF",CaptionWordStyle(pattern="spotlight"),TextDecoration(strokeWidth=1f)),
+        CaptionPreset("box","White on black","poppins",true,"#FFFFFF",CaptionWordStyle(),TextDecoration(background="#000000",padding=10f)),
+        CaptionPreset("outline","White outline","poppins",true,"#FFFFFF",CaptionWordStyle(),TextDecoration(strokeWidth=2f)),
+        CaptionPreset("yellow","Yellow highlight","poppins",true,"#FFE55B",CaptionWordStyle(),TextDecoration(strokeWidth=2f)))
+    val styles=presets.map {it.id to it.label}
+    const val DEFAULT_STYLE="bold_pop"
+    fun preset(id: String)=presets.firstOrNull {it.id==id} ?: throw IllegalArgumentException("Unknown caption style")
     fun slices(p: Project,sources: Map<String,Source>,target: String): List<SpeechSlice> {
         val result=when(target) {
             "main" ->p.placements().mapNotNull {place ->val c=place.clip
@@ -97,11 +144,15 @@ object Captioning {
             val text=cue.text.replace(Regex("\\s+")," ").trim()
             require(text.length<=1000) {"A caption is too long. Try a shorter source or another provider."}
             val start=maxOf(previousEnd,cue.startUs);val end=minOf(durationUs,cue.endUs)
-            if(text.isBlank() || end<=start) null else CaptionCue(start,end,text).also {previousEnd=end}
+            // Word starts survive only while they still describe this text and lie inside the cue.
+            val words=cue.words.takeIf {end>start && it.size==wordCount(text)}?.map {it.coerceIn(start,end-1)}?.let(::nondecreasing).orEmpty()
+            if(text.isBlank() || end<=start) null else CaptionCue(start,end,text,words).also {previousEnd=end}
         }
     }
-    /** Local presentation groups, independent of provider/cache phrase boundaries.
-     * English translation has phrase timing, so inner boundaries are estimates. */
+    fun wordCount(text: String)=text.trim().split(Regex("\\s+")).count {it.isNotBlank()}
+    private fun nondecreasing(values: List<Long>): List<Long> {var last=Long.MIN_VALUE;return values.map {maxOf(it,last).also {v ->last=v}}}
+    /** Local presentation groups, independent of provider/cache phrase boundaries. With word timing a group ends where
+     * the next group's first word is spoken; without it, boundaries are estimated from letter counts. */
     fun shortCues(cues: List<CaptionCue>): List<CaptionCue> =cues.flatMap {cue ->
         val words=cue.text.trim().split(Regex("\\s+")).filter {it.isNotBlank()}
         if(words.isEmpty()) emptyList() else {
@@ -117,29 +168,29 @@ object Captioning {
             }
             val weights=groups.map {group ->group.sumOf {it.codePointCount(0,it.length)}}
             val total=weights.sum()
-            var elapsed=0;var start=cue.startUs
+            val timed=cue.words.size==words.size
+            var elapsed=0;var start=cue.startUs;var first=0
             groups.mapIndexed {index,group ->
                 elapsed+=weights[index]
+                val next=first+group.size
                 val end=if(index==groups.lastIndex) cue.endUs else
-                    (cue.startUs+((cue.endUs-cue.startUs).toDouble()*elapsed/total).roundToLong())
+                    (if(timed) cue.words[next] else cue.startUs+((cue.endUs-cue.startUs).toDouble()*elapsed/total).roundToLong())
                         .coerceIn(start+1,cue.endUs-(groups.lastIndex-index))
-                CaptionCue(start,end,group.joinToString(" ")).also {start=end}
+                val starts=if(timed) cue.words.subList(first,next).map {it.coerceIn(start,end-1)} else emptyList()
+                CaptionCue(start,end,group.joinToString(" "),starts).also {start=end;first=next}
             }
         }
     }
     fun preset(title: Title,style: String): Title {
-        require(style in styles.map {it.first})
-        return title.copy(font="poppins",bold=true,color=if(style=="yellow") "#FFE55B" else "#FFFFFF",
-            entrance=Animation("pop",minOf(180_000L,(title.endUs-title.startUs)/4).coerceAtLeast(50_000)),
-            wordStyle=CaptionWordStyle(pattern=style.takeIf {it in listOf("alternating","spotlight")} ?: "none"),
-            decoration=when(style) {"box" ->TextDecoration(background="#000000",padding=10f)
-                "spotlight" ->TextDecoration(strokeWidth=1f)
-                else ->TextDecoration(strokeWidth=2f)})
+        val p=preset(style)
+        return title.copy(font=p.font,bold=p.bold,color=p.color,wordStyle=p.wordStyle,decoration=p.decoration,
+            entrance=if(p.entrance=="none") Animation() else Animation(p.entrance,minOf(180_000L,(title.endUs-title.startUs)/4).coerceAtLeast(50_000)))
     }
     fun titles(cues: List<CaptionCue>,style: String,group: String=newId(),color: String?=null,wordStyle: CaptionWordStyle?=null,capitalize: Boolean=true): List<Title> {
-        require(style in styles.map {it.first})
+        preset(style)
         return shortCues(cues).map {cue ->
-            val title=preset(Title(text=cue.text,startUs=cue.startUs,endUs=cue.endUs,x=.5f,y=.9f,size=36f,wrapWidth=.85f,captionGroupId=group),style)
+            val title=preset(Title(text=cue.text,startUs=cue.startUs,endUs=cue.endUs,x=.5f,y=.9f,size=36f,wrapWidth=.85f,captionGroupId=group,
+                wordStartsUs=cue.words.map {it-cue.startUs}),style)
             title.copy(color=color ?:title.color,wordStyle=wordStyle ?:title.wordStyle,capitalize=capitalize)
         }
     }

@@ -40,6 +40,75 @@ class CaptionWordRenderTest {
         val file=java.io.File("build/reports/caption-word-styles.png");file.parentFile?.mkdirs()
         file.outputStream().use {sheet.compress(Bitmap.CompressFormat.PNG,100,it)};sheet.recycle()
     }
+    @Test fun `every caption preset renders into a review sheet at two spoken words`() {
+        val presets=Captioning.presets
+        val row=250
+        val sheet=Bitmap.createBitmap(1500,80+row*presets.size,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(sheet);canvas.drawColor(Color.rgb(64,86,72))
+        val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=24f}
+        presets.forEachIndexed {index,preset ->
+            val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"Today it was great game")),preset.id,capitalize=preset.capitalize).single()
+            Validator.validate(Project(clips=listOf(Clip(outUs=3*SECOND,background=Background())),titles=listOf(title)),emptyMap())
+            canvas.drawText("${preset.label} · ${preset.font} · ${preset.wordStyle.pattern}",24f,50f+index*row,label)
+            listOf(1,4).forEachIndexed {column,active ->
+                val bitmap=TitleRaster.bitmap(title,output,activeWord=active)
+                val bounds=TitleRaster.box(title,CanvasDimensions(720,1280),720f,1280f)
+                assertEquals(bitmap.width.toFloat(),bounds.width,0f);assertEquals(bitmap.height.toFloat(),bounds.height,0f)
+                assertTrue(preset.id,pixels(bitmap).any {Color.alpha(it)>0})
+                canvas.drawBitmap(bitmap,20f+column*750+(720-bitmap.width)/2f,65f+index*row,null);bitmap.recycle()
+            }
+        }
+        val file=java.io.File("build/reports/caption-presets.png");file.parentFile?.mkdirs()
+        file.outputStream().use {sheet.compress(Bitmap.CompressFormat.PNG,100,it)};sheet.recycle()
+    }
+    @Test fun `caption fonts render two-line titles into a review sheet`() {
+        val fonts=TextStyle.fonts.filter {it.category in listOf("Pop","Sport","Bold") || it.id in listOf("bricolage","baloo_tammudu")}
+        val row=300
+        val sheet=Bitmap.createBitmap(1500,40+row*((fonts.size+1)/2),Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(sheet);canvas.drawColor(Color.rgb(64,86,72))
+        val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=20f}
+        fonts.forEachIndexed {index,font ->
+            val x=20f+(index%2)*750;val y=10f+(index/2)*row
+            val title=Title(text=if(font.category=="Telugu") "ఆట మొదలు MATCH DAY" else "MATCH DAY SIX SIXES",font=font.id,bold=true,size=40f,wrapWidth=.5f,
+                endUs=SECOND,decoration=TextDecoration(strokeWidth=2f))
+            canvas.drawText(font.name,x,y+20,label)
+            val bitmap=TitleRaster.bitmap(title,output);canvas.drawBitmap(bitmap,x,y+28,null);bitmap.recycle()
+        }
+        val file=java.io.File("build/reports/caption-fonts.png");file.parentFile?.mkdirs()
+        file.outputStream().use {sheet.compress(Bitmap.CompressFormat.PNG,100,it)};sheet.recycle()
+    }
+    @Test fun `new caption fonts keep two-line captions about 1 point 2 em apart`() {
+        val report=TextStyle.fonts.filter {it.asset!=null}.map {font ->
+            val layout=TitleRaster.layout(Title(text="MATCH DAY SIX SIXES",font=font.id,bold=true,size=40f,wrapWidth=.3f,endUs=SECOND),720,1280)
+            assertTrue(font.name,layout.lineCount>1)
+            font to (layout.getLineBaseline(1)-layout.getLineBaseline(0))/layout.paint.textSize
+        }
+        println(report.joinToString("\n") {(font,em) ->"${font.id} ${"%.2f".format(em)}"})
+        report.filter {(font,_) ->font.category in listOf("Pop","Sport") || font.id in listOf("rubik","bricolage","baloo_tammudu")}
+            .forEach {(font,em) ->assertTrue("${font.id} line advance $em em",em in .95f..(if(font.category=="Telugu") 1.4f else 1.3f))}
+    }
+    @Test fun `spotlight box is centered on capital letters`() {
+        val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"today it was great")),"spotlight").single()
+        val layout=TitleRaster.layout(title,720,1280)
+        val rect=TitleRaster.highlightRects(title,layout,0).single()
+        val cap=android.graphics.Rect();layout.paint.getTextBounds("H",0,1,cap)
+        val baseline=layout.getLineBaseline(0)
+        // ALL CAPS line: the box spans cap height to baseline, not a phantom descender band.
+        assertEquals((baseline+cap.top).toFloat(),rect.top,1f)
+        assertEquals((baseline+cap.bottom).toFloat(),rect.bottom,1.5f)
+    }
+    @Test fun `spoken word patterns change only the expected words and keep the texture size`() {
+        for(id in listOf("bold_pop","word_build","karaoke","neon","line_box")) {
+            val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"aa bb cc dd")),id).single()
+            val a=TitleRaster.bitmap(title,output,activeWord=0);val b=TitleRaster.bitmap(title,output,activeWord=2)
+            assertEquals(id,a.width,b.width);assertEquals(id,a.height,b.height)
+            assertFalse(id,pixels(a).contentEquals(pixels(b)))
+            a.recycle();b.recycle()
+        }
+        val reveal=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"aa bb cc dd")),"word_build").single()
+        val first=pixels(TitleRaster.bitmap(reveal,output,activeWord=0));val last=pixels(TitleRaster.bitmap(reveal,output,activeWord=3))
+        assertTrue("later words are hidden until spoken",first.count {Color.alpha(it)>0}<last.count {Color.alpha(it)>0})
+    }
     @Test fun `alternating words use actual two-color glyphs and larger even words with stable shaping`() {
         val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"Same same same same same")),"alternating").single()
         val layout=TitleRaster.layout(title,720,1280)

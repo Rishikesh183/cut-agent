@@ -29,6 +29,7 @@ import com.cutagent.editor.captions.CaptionConfig
     var gemini by remember {mutableStateOf(vm.captionConfig.geminiKey)}
     var model by remember {mutableStateOf(vm.captionConfig.geminiModel)}
     var backup by remember {mutableStateOf(vm.captionConfig.geminiBackup)}
+    var wordTiming by remember {mutableStateOf(vm.captionConfig.wordTiming)}
     var validation by remember {mutableStateOf<String?>(null)}
     Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false,securePolicy=SecureFlagPolicy.SecureOn)) {
         Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -42,6 +43,8 @@ import com.cutagent.editor.captions.CaptionConfig
             Text("Groq · recommended",style=MaterialTheme.typography.titleMedium)
             SecretField("Groq API key",groq,{groq=it.trim()})
             Text("Uses whisper-large-v3 for English translation and phrase timestamps. Groq's free plan has rate/audio limits; your account's limits and billing apply. Groq is separate from Grok.",fontSize=11.sp,color=Muted)
+            Toggle("Sync highlighted words to speech",wordTiming,{wordTiming=it})
+            Text("Sends the same audio once more to your Whisper service (Groq, hosted or OpenAI) for word timestamps, so the highlighted word follows the voice and skips pauses. Doubles requests and, for OpenAI, cost. Gemini cannot time words; its captions use estimated timing.",fontSize=11.sp,color=Muted)
             Text("Gemini backup",style=MaterialTheme.typography.titleMedium)
             SecretField("Gemini API key",gemini,{gemini=it.trim()})
             OutlinedTextField(model,{model=it.trim()},label={Text("Audio-capable Gemini model ID")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -52,7 +55,7 @@ import com.cutagent.editor.captions.CaptionConfig
             Text("Your hosted Whisper",style=MaterialTheme.typography.titleMedium)
             OutlinedTextField(url,{url=it.trim()},label={Text("Full HTTPS translation endpoint")},placeholder={Text("https://your-server/v1/audio/translations")},singleLine=true,modifier=Modifier.fillMaxWidth())
             SecretField("Server access token",token,{token=it.trim()})
-            Text("Use the supplied server or an endpoint that accepts OpenAI-style multipart audio and returns verbose_json segments. A URL alone does not host the model.",fontSize=11.sp,color=Muted)
+            Text("Use the supplied server or an endpoint that accepts OpenAI-style multipart audio and returns verbose_json segments. A URL alone does not host the model. Word sync uses the matching …/audio/transcriptions endpoint.",fontSize=11.sp,color=Muted)
             Text("OpenAI Whisper",style=MaterialTheme.typography.titleMedium)
             SecretField("OpenAI API key",openAi,{openAi=it.trim()})
             Text("whisper-1 · $0.006 per audio minute. Only called when its key is configured and selected by the routing above.",fontSize=11.sp,color=Muted)
@@ -60,7 +63,7 @@ import com.cutagent.editor.captions.CaptionConfig
             validation?.let {Text(it,color=MaterialTheme.colorScheme.error,fontSize=12.sp)}
             Button(onClick={
                 val config=CaptionConfig(preferred=preferred,hostedUrl=url,hostedToken=token,openAiKey=openAi,geminiKey=gemini,
-                    geminiModel=model,geminiBackup=backup,groqKey=groq)
+                    geminiModel=model,geminiBackup=backup,groqKey=groq,wordTiming=wordTiming)
                 val checked=runCatching {config.validate()}
                 if(checked.isFailure) validation=checked.exceptionOrNull()?.message else {vm.saveCaptionConfig(config);onClose()}
             },enabled=!vm.busy && vm.captionSettingsReady,modifier=Modifier.fillMaxWidth()) {Text("Save caption settings")}

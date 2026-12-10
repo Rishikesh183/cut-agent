@@ -358,7 +358,7 @@
       "steps": [
         "Tap Layer → Text to add a title of up to five seconds.",
         "Select its bar and tap Edit text, or double-tap the text in the preview, to edit its words in the bottom panel. Playback pauses and the field stays above the keyboard. The keyboard covers the lower workspace; the video keeps its size and position. The text panel may float over part of the preview.",
-        "Open Style to hide the keyboard. Choose Essentials, Bold, Modern, Elegant, Handwritten or Telugu, swipe the font row, then choose a font. The sample follows Bold; size and color remain editable.",
+        "Open Style to hide the keyboard. Choose Essentials, Pop, Bold, Sport, Modern, Elegant, Handwritten or Telugu, swipe the font row, then choose a font. The sample follows Bold; size and color remain editable.",
         "Use Timing for Start / End in seconds, and Effects for entrance/exit animation. Done closes text entry and returns to the timeline; valid changes save automatically while you type.",
         "In Style, tap Add custom font and select an extracted TTF/OTF file (up to 20 MB). Pick it under My fonts. Imported fonts also work in saved caption styles."
       ],
@@ -808,11 +808,12 @@
         "Open Caption settings, choose Auto or Groq, enter your Groq key and save. For backup, enable Gemini and enter its own key. Hosted/OpenAI settings are optional.",
         "Tap Captions above the layers, then Generate captions. Choose the main speech track, a single clip, a video overlay or imported narration. Main-track selection excludes added soundtrack and SFX.",
         "Tap Generate English captions. Only the selected speech audio is uploaded. Cancel stops the phone job without changing the project; completed chunks are cached.",
-        "Review the short captions (up to five words each) and their estimated timings. Remove unwanted phrases, choose Alternating words or Word spotlight (or a classic style), then tap Add captions to Text.",
+        "Review the short captions (up to five words each) and their timings. Remove unwanted phrases, tap a style tile (Bold pop, Word by word, Beast, Karaoke fill, Neon glow, Line boxes, Sport, Comic, Clean or a classic style; each tile previews its font and colors), then tap Add captions to Text.",
         "Caption bars share Text tracks with other text. A second track appears only for overlapping items. Tap a bar to select that cue; double-tap to edit its words.",
         "Tap Captions → Caption styles to change saved captions without regenerating them. Choose a caption group if there is more than one. Presets, fonts, capitalization and colors save across that group automatically; original words and timing stay intact.",
-        "New captions use bold Poppins with a quick pop entrance. Select a caption → Effects to change its duration or choose None. Apply animations to this caption group copies those settings across the batch.",
-        "Before adding captions, expand Customize caption colors. Alternating words use color 1 for odd words, color 2 for even words and a larger even-word size. Word spotlight uses one text color plus a padded rounded box on the active word. Change colors without changing the pattern.",
+        "New captions use the chosen style's font (Bold pop: Montserrat Black with a yellow spoken word) and a quick pop entrance; Word by word builds the line itself. Select a caption → Effects to change its duration or choose None. Apply animations to this caption group copies those settings across the batch.",
+        "Before adding captions, expand Customize caption colors. Alternating words use color 1 for odd words, color 2 for even words and a larger even-word size. Word spotlight uses one text color plus a padded rounded box on the spoken word. Karaoke pops the spoken word in the highlight color, Progress fills spoken words, Reveal shows words as they are spoken and Focus dims the rest. Change the Word pattern or colors without changing the words.",
+        "In Style, Shadow offers None, Soft, Hard (a crisp offset drop) or Glow (a neon halo in its own color). With Text background on, Background shape Each line gives every line its own rounded plate.",
         "New captions default to Capitalize / ALL CAPS. Turn it off before adding captions, or later under Caption styles. The original recognized words remain editable. A single caption can also be styled through its normal Style tab."
       ],
       "tips": [
@@ -822,8 +823,8 @@
         "Personal keys are encrypted using Android Keystore, excluded from project/history/backup data and never bundled in the APK. No speech model is installed on the phone.",
         "The edit supports 200 text items total. Generate one shorter clip or remove extra review cues if there is insufficient room. Existing manual text is retained.",
         "Moving or styling saved captions never calls a cloud service. Clear cached recognition results in Caption settings to regenerate the same audio or after changing the model behind a hosted URL.",
-        "Short captions split translated phrases locally, preserving every word and the phrase start/end. Internal timing is estimated from word lengths; adjust Timing if needed. Cached phrases split without another API call. Existing saved captions keep their current wording/timing/animations.",
-        "The moving box uses estimated word timing inside each translated caption, not exact speech alignment. It moves during playback/seek/export without extra API calls. Change word-box padding/rounding or the alternating size difference in the expanded color controls.",
+        "Short captions split translated phrases locally, preserving every word and the phrase start/end. With speech sync on (Caption settings, default), groups split where the next group's first word is spoken; otherwise internal timing is estimated from word lengths. Adjust Timing if needed. Cached phrases split without another API call. Existing saved captions keep their current wording/timing/animations.",
+        "With speech sync on, Groq/hosted/OpenAI also transcribe the audio with word timestamps (one extra request per chunk, cached): words spoken in English get their exact time and translated words are spread over the surrounding speech, skipping pauses. Gemini captions, and captions whose words you edit, use estimated timing. The highlight moves during playback/seek/export without further API calls. Change word-box padding/rounding or the alternating size difference in the expanded color controls.",
         "Changing display case, styles or shared-track layout is local and needs no caption API request. Existing captions retain their capitalization setting until you change it."
       ],
       "keywords": [

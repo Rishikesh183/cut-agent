@@ -94,13 +94,31 @@ class CaptionApi(private val transport: CaptionTransport=CaptionUrlTransport()) 
             try {parseSegments(Json.parseToJsonElement(response.body).jsonObject,durationUs)} catch(e: Exception) {throw IllegalStateException("${provider.label} did not return valid timed segments. Check the endpoint or try another provider.")}
         }
     }
+    /** Spoken words with timestamps, in the language actually spoken. Translation endpoints cannot return word
+     * timestamps, so this is a separate transcription request to the same Whisper service. */
+    suspend fun speechWords(provider: CaptionProvider,config: CaptionConfig,wav: ByteArray,durationUs: Long): List<CaptionCue> =withContext(Dispatchers.Default) {
+        val boundary="cutagent-${UUID.randomUUID()}"
+        val body=multipart(wav,boundary,if(provider==CaptionProvider.GROQ) "whisper-large-v3" else "whisper-1",words=true)
+        val url=when(provider) {
+            CaptionProvider.GROQ ->"https://api.groq.com/openai/v1/audio/transcriptions"
+            CaptionProvider.OPENAI ->"https://api.openai.com/v1/audio/transcriptions"
+            CaptionProvider.HOSTED ->requireNotNull(config.hostedTranscriptionUrl()) {"This Whisper server has no transcription endpoint"}
+            CaptionProvider.GEMINI ->error("Gemini does not return word timestamps")
+        }
+        val key=when(provider) {CaptionProvider.GROQ ->config.groqKey;CaptionProvider.OPENAI ->config.openAiKey;else ->config.hostedToken}
+        val response=transport.post(url,mapOf("Authorization" to "Bearer $key"),"multipart/form-data; boundary=$boundary",body)
+        checkResponse(response,provider)
+        parseWords(Json.parseToJsonElement(response.body).jsonObject,durationUs)
+    }
     private fun checkResponse(response: CaptionHttpResponse,provider: CaptionProvider) {
         if(response.code !in 200..299) throw CaptionHttpException(response.code,provider.label)
     }
     companion object {
-        internal fun multipart(wav: ByteArray,boundary: String,model: String="whisper-1"): ByteArray=ByteArrayOutputStream().apply {
+        internal fun multipart(wav: ByteArray,boundary: String,model: String="whisper-1",words: Boolean=false): ByteArray=ByteArrayOutputStream().apply {
             fun text(value: String) {write(value.toByteArray(Charsets.UTF_8))}
-            for((name,value) in listOf("model" to model,"response_format" to "verbose_json","temperature" to "0")) {
+            val fields=listOf("model" to model,"response_format" to "verbose_json","temperature" to "0")+
+                if(words) listOf("timestamp_granularities[]" to "word") else emptyList()
+            for((name,value) in fields) {
                 text("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
             }
             text("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
@@ -117,6 +135,24 @@ class CaptionApi(private val transport: CaptionTransport=CaptionUrlTransport()) 
                     return com.cutagent.editor.model.micros(seconds)
                 }
                 CaptionCue(time("start"),time("end"),cue["text"]?.jsonPrimitive?.content ?:error("Missing caption text"))
+            },durationUs)
+        }
+        /** Whisper verbose_json "words": [{word,start,end}] in seconds from the start of the audio. */
+        internal fun parseWords(root: JsonObject,durationUs: Long): List<CaptionCue> {
+            val words=root["words"] as? JsonArray ?:error("The service returned no word timestamps")
+            require(words.size<=5000) {"Too many words in one audio chunk"}
+            val limit=(durationUs+500_000)/1_000_000.0
+            return Captioning.normalize(words.mapNotNull {entry ->
+                val word=entry.jsonObject
+                val text=word["word"]?.jsonPrimitive?.content?.trim().orEmpty()
+                val start=word["start"]?.jsonPrimitive?.doubleOrNull;val end=word["end"]?.jsonPrimitive?.doubleOrNull
+                if(text.isEmpty() || start==null || end==null || !start.isFinite() || !end.isFinite() || start<0 || start>limit) null
+                else {
+                    val from=com.cutagent.editor.model.micros(start)
+                    // Whisper sometimes reports zero-length words; give them a frame so they keep their place.
+                    val to=minOf(durationUs+500_000,maxOf(from+20_000,com.cutagent.editor.model.micros(end.coerceAtMost(limit))))
+                    if(to<=from) null else CaptionCue(from,to,text)
+                }
             },durationUs)
         }
         internal fun parseGemini(body: String,durationUs: Long): List<CaptionCue> {

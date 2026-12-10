@@ -24,7 +24,7 @@ class BundledFontsTest {
         assertTrue(pack.getString("commit").matches(Regex("[0-9a-f]{40}")))
         val entries=pack.getJSONArray("fonts")
         val added=TextStyle.fonts.filter {it.category!="Essentials"}
-        assertEquals(15,added.size);assertEquals(added.size,entries.length())
+        assertEquals(26,added.size);assertEquals(added.size,entries.length())
         val ids=mutableSetOf<String>()
         for(i in 0 until entries.length()) {
             val entry=entries.getJSONObject(i);val id=entry.getString("id")

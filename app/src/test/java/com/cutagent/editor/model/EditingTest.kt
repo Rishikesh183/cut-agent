@@ -71,6 +71,31 @@ class EditingTest {
         val p=Project(clips=listOf(c),muted=true)
         assertEquals(.35f,p.copy(muted=false).clips.first().volume,0f)
     }
+    @Test fun `mute toggles only the chosen clip and keeps its volume`() {
+        val a=clip(2.0).copy(volume=.35f);val b=clip(3.0)
+        val p=Edits.setMuted(Project(clips=listOf(a,b)),a.id,true)
+        assertEquals(true,Edits.muted(p,sources,a.id));assertEquals(false,Edits.muted(p,sources,b.id))
+        assertEquals(.35f,p.clips[0].volume,0f)
+        assertEquals(false,Edits.muted(Edits.setMuted(p,a.id,false),sources,a.id))
+        Validator.validate(p,sources)
+    }
+    @Test fun `mute applies to video overlays and audio layers`() {
+        val c=clip(5.0)
+        val overlay=ImageLayer(sourceId=source.id,endUs=2*SECOND)
+        val music=Music(sourceId=source.id,endUs=2*SECOND)
+        val p=Edits.setMuted(Edits.setMuted(Project(clips=listOf(c),images=listOf(overlay),music=listOf(music)),overlay.id,true),music.id,true)
+        assertTrue(p.images[0].muted);assertTrue(p.music[0].muted);assertFalse(p.clips[0].muted)
+    }
+    @Test fun `items without sound cannot be muted`() {
+        val photo=Source(id="photo",path="/p.jpg",name="P",mime="image/jpeg",durationUs=0)
+        val silent=Source(id="silent",path="/s.mp4",name="S",mime="video/mp4",durationUs=60*SECOND)
+        val all=sources+(photo.id to photo)+(silent.id to silent)
+        val still=Clip(sourceId=photo.id,outUs=SECOND);val quiet=Clip(sourceId=silent.id,outUs=SECOND)
+        val title=Title(endUs=SECOND)
+        val p=Project(clips=listOf(still,quiet),titles=listOf(title))
+        assertNull(Edits.muted(p,all,still.id));assertNull(Edits.muted(p,all,quiet.id))
+        assertNull(Edits.muted(p,all,title.id));assertNull(Edits.muted(p,all,null))
+    }
     @Test fun `native project round trip preserves masks and motion`() {
         val p=Project(clips=listOf(clip(3.0).copy(mask=Mask("linear",feather=.1f,invert=true),keys=listOf(MotionKey(SECOND,scale=.5f)))))
         assertEquals(p,projectJson.decodeFromString<Project>(projectJson.encodeToString(p)))

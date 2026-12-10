@@ -52,10 +52,12 @@ import java.util.Locale
 @Composable internal fun CaptionPanel(vm: EditorViewModel,onDownloads: ()->Unit={}) {
     var settings by remember {mutableStateOf(false)}
     val target=vm.captionAudioTarget
-    var style by remember {mutableStateOf("alternating")}
-    var capitalize by remember {mutableStateOf(true)}
-    var color by remember {mutableStateOf("#FFFFFF")}
-    var wordStyle by remember {mutableStateOf(CaptionWordStyle(pattern="alternating"))}
+    val initial=remember {Captioning.preset(Captioning.DEFAULT_STYLE)}
+    var style by remember {mutableStateOf(initial.id)}
+    var capitalize by remember {mutableStateOf(initial.capitalize)}
+    var color by remember {mutableStateOf(initial.color)}
+    var wordStyle by remember {mutableStateOf(initial.wordStyle)}
+    val chosen=Captioning.preset(style)
     val choices=buildList {
         add("main" to "Main track · speech audio")
         vm.project.placements().filter {vm.sources[it.clip.sourceId]?.hasAudio==true}.forEachIndexed {index,place ->
@@ -84,24 +86,25 @@ import java.util.Locale
         if(routes.getOrNull()?.firstOrNull()==CaptionProvider.OPENAI) Text(
             "Estimated Whisper cost: $"+String.format(Locale.US,"%.3f",minutes*.006)+" · includes chunk context; retries add usage.",color=Muted,fontSize=11.sp)
         Text("Generate sends only this source's audio to the configured service, and to Gemini if backup is enabled. Provider quota/billing applies. No speech model is downloaded to your phone.",color=Muted,fontSize=11.sp)
-        Text("English phrase timings remain editable. Translation can reorder words; these are not word-by-word karaoke timings.",color=Muted,fontSize=11.sp)
+        Text("English phrase timings remain editable. Words spoken in English get their exact time; translated words are spread over the speech around them.",color=Muted,fontSize=11.sp)
         Button(onClick={vm.generateCaptions(target)},enabled=!vm.busy && vm.captionSettingsReady && routes.isSuccess && slices.isSuccess,modifier=Modifier.fillMaxWidth()) {Text("Generate English captions")}
         if(slices.isFailure) Text(slices.exceptionOrNull()?.message.orEmpty(),color=Muted,fontSize=11.sp)
     } else {
         val review=vm.captionReview!!
         Text("${review.cues.size} short captions · ${review.providers.joinToString()} · ${review.cachedChunks} cached chunks",color=Muted,fontSize=11.sp)
+        Text(when {
+            review.totalChunks>0 && review.timedChunks==review.totalChunks ->"Word highlight synced to speech."
+            review.timedChunks>0 ->"Word highlight synced to speech in ${review.timedChunks} of ${review.totalChunks} parts; the rest is estimated."
+            else ->"Word highlight timing is estimated. Turn on speech sync in Caption settings (Groq, hosted or OpenAI)."
+        },color=if(review.timedChunks>0) Lime else Muted,fontSize=11.sp)
         Text("Choose a style",fontWeight=FontWeight.SemiBold)
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            Captioning.styles.forEach {(id,label) ->FilterChip(selected=style==id,onClick={
-                style=id
-                val preset=Captioning.preset(Title(endUs=SECOND),id)
-                color=preset.color;wordStyle=preset.wordStyle
-            },label={Text(label,fontSize=11.sp)})}
+        CaptionPresetRow(style) {preset ->
+            style=preset.id;color=preset.color;wordStyle=preset.wordStyle;capitalize=preset.capitalize
         }
         Toggle("Capitalize · ALL CAPS",capitalize,{capitalize=it})
-        CaptionStyleControls(color,wordStyle,{color=it},{wordStyle=it},capitalize=capitalize)
-        Text("Up to 5 words, bold Poppins and a quick pop entrance. Captions start at the bottom center with a small bottom margin. Change the animation in Text → Effects.",color=Muted,fontSize=11.sp)
-        Text("Caption and word-highlight timing are estimated from translated phrases. Adjust each caption’s Timing if needed.",color=Muted,fontSize=11.sp)
+        CaptionStyleControls(color,wordStyle,{color=it},{wordStyle=it},capitalize=capitalize,font=chosen.font,bold=chosen.bold,decoration=chosen.decoration)
+        Text("Up to 5 words per caption, at the bottom center. Change the font, outline, shadow or animation later in Text → Style.",color=Muted,fontSize=11.sp)
+        Text("Adjust each caption’s Timing if needed. Editing a caption’s words switches its highlight back to estimated timing.",color=Muted,fontSize=11.sp)
         val room=200-vm.project.titles.size
         if(review.cues.size>room) Text("Room for $room captions. Remove extra cues below, or generate a shorter clip.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
         Button(onClick={vm.insertCaptions(style,color,wordStyle,capitalize)},enabled=!vm.busy && review.cues.isNotEmpty() && review.cues.size<=room,modifier=Modifier.fillMaxWidth()) {Text("Add ${review.cues.size} captions to Text")}

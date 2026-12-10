@@ -14,7 +14,8 @@ object FontBook {
     /** Line height multiplier per font. Condensed display faces ship very tall line metrics (Anton: 1.5 em), so
      * a two-line title opened a gap wider than the letters; these bring every face to about 1.1-1.2 em. */
     fun lineSpacing(id: String): Float=when(id) {"anton" ->.78f;"montserrat","montserrat_black","poppins","archivo_black" ->.9f
-        "barlow_condensed" ->.95f;else ->1f}
+        "barlow_condensed" ->.95f;"kanit_italic" ->.85f;"paytone_one" ->.85f;"bungee" ->.9f
+        "baloo_tammudu" ->.58f;else ->1f}
     @Synchronized fun prepare(context: Context) {assets=context.applicationContext.assets;directory=CustomFonts.directory(context);cache.clear()}
     @Synchronized fun typeface(id: String,bold: Boolean): Typeface=cache.getOrPut(id to bold) {
         if(TextStyle.customFont(id)) {

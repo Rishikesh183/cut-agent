@@ -10,7 +10,10 @@ import java.io.File
 import java.security.MessageDigest
 
 data class CaptionProgress(val message: String,val completed: Int=0,val total: Int=1)
-data class CaptionReview(val projectId: String,val revision: Long,val cues: List<CaptionCue>,val providers: List<String>,val cachedChunks: Int)
+data class CaptionReview(val projectId: String,val revision: Long,val cues: List<CaptionCue>,val providers: List<String>,val cachedChunks: Int,
+    val timedChunks: Int=0,val totalChunks: Int=0)
+/** timedChunks: audio chunks whose words were placed on transcribed speech; the rest use estimated word timing. */
+data class CaptionRun(val cues: List<CaptionCue>,val providers: List<String>,val cachedChunks: Int,val timedChunks: Int,val totalChunks: Int)
 
 internal fun sha256(bytes: ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {"%02x".format(it)}
 
@@ -18,11 +21,11 @@ internal fun sha256(bytes: ByteArray)=MessageDigest.getInstance("SHA-256").diges
 class CaptionCache(context: Context) {
     private val directory=File(context.cacheDir,"captions").apply {mkdirs()}
     suspend fun clear()=withContext(Dispatchers.IO) {directory.listFiles()?.filter {it.isFile}?.forEach {it.delete()};Unit}
-    suspend fun get(hash: String,provider: CaptionProvider,model: String): CaptionResult?=withContext(Dispatchers.IO) {
+    suspend fun get(hash: String,provider: CaptionProvider,model: String,timing: String="phrase"): CaptionResult?=withContext(Dispatchers.IO) {
         val file=file(hash,provider,model)
         runCatching {
             if(!file.exists() || file.length()>1_048_576) null else Json.decodeFromString<CaptionResult>(file.readText()).takeIf {
-                it.schemaVersion==1 && it.audioHash==hash && it.model==model && it.provider==provider.name && it.targetLanguage=="en"
+                it.schemaVersion==1 && it.audioHash==hash && it.model==model && it.provider==provider.name && it.targetLanguage=="en" && it.timing==timing
             }
         }.getOrNull()
     }
@@ -44,8 +47,10 @@ class CaptionCache(context: Context) {
 class CaptionJobs(private val cache: CaptionCache,private val api: CaptionApi=CaptionApi(),
     private val extract: suspend (Source,SpeechChunk)->ByteArray=CaptionAudio::extract) {
     suspend fun generate(project: Project,sources: Map<String,Source>,target: String,config: CaptionConfig,
-        progress: (CaptionProgress)->Unit): Triple<List<CaptionCue>,List<String>,Int> {
+        progress: (CaptionProgress)->Unit): CaptionRun {
         val routes=config.routes()
+        val timing=config.timingProvider()
+        val spoken=mutableListOf<CaptionCue>();var timed=0
         val chunks=Captioning.chunks(Captioning.slices(project,sources,target))
         val all=mutableListOf<CaptionCue>();val used=linkedSetOf<String>();var cached=0
         var primaryUnavailable=false
@@ -95,7 +100,30 @@ class CaptionJobs(private val cache: CaptionCache,private val api: CaptionApi=Ca
             val completed=result ?:throw (lastFailure ?:IllegalStateException("No caption service is configured"))
             used+=CaptionProvider.valueOf(completed.provider).label
             all+=completed.cues.mapNotNull(chunk::map)
+            // Word timestamps: a transcription of the same audio by the service that translated it. Optional; any
+            // failure keeps estimated timing. Chunks translated by the backup are not timed.
+            if(timing!=null && completed.provider==timing.name) {
+                val wordsModel="words-${model(timing)}"
+                var words=cache.get(hash,timing,wordsModel,"word")?.cues?.let {runCatching {Captioning.normalize(it,chunk.durationUs)}.getOrNull()}
+                if(words==null) {
+                    currentCoroutineContext().ensureActive()
+                    progress(CaptionProgress("${timing.label} · timing each word · ${index+1}/${chunks.size}",index,chunks.size))
+                    try {
+                        if(timing==CaptionProvider.GROQ) {
+                            val waitMs=if(lastGroqCall==0L) 0L else 3100-(System.nanoTime()-lastGroqCall)/1_000_000
+                            if(waitMs>0) delay(waitMs)
+                            lastGroqCall=System.nanoTime()
+                        }
+                        words=api.speechWords(timing,config,wav,chunk.durationUs)
+                        val stored=CaptionResult(provider=timing.name,model=wordsModel,audioHash=hash,timing="word",cues=words)
+                        try {cache.put(stored)} catch(e: CancellationException) {throw e} catch(e: Exception) { /* cache is optional */ }
+                    } catch(e: CancellationException) {throw e} catch(e: Exception) {words=null}
+                }
+                if(!words.isNullOrEmpty()) {timed++;spoken+=words.mapNotNull(chunk::map)}
+            }
         }
-        return Triple(Captioning.shortCues(Captioning.normalize(all,project.durationUs)),used.toList(),cached)
+        val phrases=Captioning.normalize(all,project.durationUs)
+        val aligned=if(spoken.isEmpty()) phrases else WordTiming.align(phrases,Captioning.normalize(spoken,project.durationUs))
+        return CaptionRun(Captioning.shortCues(aligned),used.toList(),cached,timed,chunks.size)
     }
 }

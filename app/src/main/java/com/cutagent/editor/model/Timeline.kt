@@ -74,12 +74,24 @@ val projectJson = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val stretchX: Float=1f,val stretchY: Float=1f,val rotation: Float=0f,val scale: Float=1f,
     val wrapWidth: Float=0f,val alignment: String="center",val font: String="system",
     val decoration: TextDecoration=TextDecoration(),val captionGroupId: String="",
-    val wordStyle: CaptionWordStyle=CaptionWordStyle(),val capitalize: Boolean=false,val counter: TextCounter=TextCounter()) {
+    val wordStyle: CaptionWordStyle=CaptionWordStyle(),val capitalize: Boolean=false,val counter: TextCounter=TextCounter(),
+    /** Speech-synced start of each word, relative to startUs. Ignored (estimated instead) once the word count changes. */
+    val wordStartsUs: List<Long> =emptyList()) {
     val displayText: String get()=if(capitalize) text.uppercase(java.util.Locale.ROOT) else text
+    /** New timing that keeps speech-synced word starts on the same moments of the timeline. */
+    fun retimed(start: Long,end: Long): Title=copy(startUs=start,endUs=end,wordStartsUs=wordStartsUs.map {(it+startUs-start).coerceAtLeast(0)})
     fun forRendering(): Title=if(capitalize) copy(text=displayText,capitalize=false) else this
 }
+/** shadow: soft (the original small drop shadow), none, hard (crisp offset block) or glow (neon halo in shadowColor).
+ * backgroundMode: block (one plate behind the whole text) or lines (a plate hugging each line). */
 @Serializable data class TextDecoration(val background: String="",val backgroundOpacity: Float=.85f,
-    val padding: Float=0f,val cornerRadius: Float=8f,val strokeColor: String="#000000",val strokeWidth: Float=0f)
+    val padding: Float=0f,val cornerRadius: Float=8f,val strokeColor: String="#000000",val strokeWidth: Float=0f,
+    val shadow: String="soft",val shadowColor: String="#000000",val backgroundMode: String="block") {
+    companion object {
+        val shadows=listOf("none","soft","hard","glow")
+        val backgroundModes=listOf("block","lines")
+    }
+}
 @Serializable data class Music(val id: String = newId(), val sourceId: String, val inUs: Long = 0,
     val startUs: Long = 0, val endUs: Long, val volume: Float = .5f, val muted: Boolean = false,
     val fadeInUs: Long = 0, val fadeOutUs: Long = 0)
@@ -143,8 +155,10 @@ object Validator {
             val decoration=it.decoration
             val hex=Regex("#[0-9A-Fa-f]{6}")
             require((decoration.background.isEmpty() || hex.matches(decoration.background)) && hex.matches(decoration.strokeColor) &&
-                decoration.backgroundOpacity in 0f..1f && decoration.padding in 0f..48f && decoration.cornerRadius in 0f..48f && decoration.strokeWidth in 0f..12f) {"Invalid text background or outline"}
+                decoration.backgroundOpacity in 0f..1f && decoration.padding in 0f..48f && decoration.cornerRadius in 0f..48f && decoration.strokeWidth in 0f..12f &&
+                decoration.shadow in TextDecoration.shadows && hex.matches(decoration.shadowColor) && decoration.backgroundMode in TextDecoration.backgroundModes) {"Invalid text background or outline"}
             require(it.captionGroupId.length<=100) {"Invalid caption group"}
+            require(it.wordStartsUs.size<=200 && it.wordStartsUs.all {w ->w>=0} && it.wordStartsUs.zipWithNext().all {(a,b) ->a<=b}) {"Invalid caption word timing"}
             require(it.wrapWidth in 0f..2f && it.alignment in listOf("left","center","right") && TextStyle.validFont(it.font)) {"Invalid text layout or font"}
             require(it.stretchX in .1f..8f && it.stretchY in .1f..8f && it.rotation in -180f..180f && it.scale in .1f..8f) {"Invalid text transform"}
             require(it.text.isNotBlank() && it.text.length <= 1000 && it.startUs >= 0 && it.endUs > it.startUs && it.endUs <= p.durationUs)

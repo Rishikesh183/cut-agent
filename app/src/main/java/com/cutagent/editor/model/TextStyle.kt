@@ -26,8 +26,20 @@ object TextStyle {
         EditorFont("dm_serif","DM Serif Display","DMSerifDisplay-Regular.ttf","Elegant"),
         EditorFont("permanent_marker","Permanent Marker","PermanentMarker-Regular.ttf","Handwritten"),
         EditorFont("caveat","Caveat","Caveat.ttf","Handwritten",variableWeight=true),
-        EditorFont("noto_telugu","Noto Sans Telugu","NotoSansTelugu.ttf","Telugu",variableWeight=true))
-    val fontCategories=listOf("Essentials","Bold","Modern","Elegant","Handwritten","Telugu")
+        EditorFont("noto_telugu","Noto Sans Telugu","NotoSansTelugu.ttf","Telugu",variableWeight=true),
+        // Caption faces: chunky display fonts creators use for word-by-word Shorts captions.
+        EditorFont("bangers","Bangers","Bangers-Regular.ttf","Pop"),
+        EditorFont("luckiest_guy","Luckiest Guy","LuckiestGuy-Regular.ttf","Pop"),
+        EditorFont("lilita_one","Lilita One","LilitaOne-Regular.ttf","Pop"),
+        EditorFont("titan_one","Titan One","TitanOne-Regular.ttf","Pop"),
+        EditorFont("paytone_one","Paytone One","PaytoneOne-Regular.ttf","Pop"),
+        EditorFont("bungee","Bungee","Bungee-Regular.ttf","Pop"),
+        EditorFont("rubik","Rubik","Rubik.ttf","Bold",variableWeight=true,boldWeight=900),
+        EditorFont("kanit_italic","Kanit Italic","Kanit-SemiBoldItalic.ttf","Sport",boldAsset="Kanit-ExtraBoldItalic.ttf"),
+        EditorFont("russo_one","Russo One","RussoOne-Regular.ttf","Sport"),
+        EditorFont("bricolage","Bricolage Grotesque","BricolageGrotesque.ttf","Modern",variableWeight=true,boldWeight=800),
+        EditorFont("baloo_tammudu","Baloo Tammudu 2","BalooTammudu2.ttf","Telugu",variableWeight=true,boldWeight=800))
+    val fontCategories=listOf("Essentials","Pop","Bold","Sport","Modern","Elegant","Handwritten","Telugu")
     fun reflow(title: Title,box: SelectionBox,delta: TransformDelta,viewWidth: Float): Title {
         // Horizontal grips choose a wrapping width. Vertical grips choose more/fewer
         // lines by narrowing/widening the column; letters retain their proportions.

@@ -283,9 +283,9 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
             captionReview=null;captionProgress=CaptionProgress("Preparing speech audio")
             releasePreview()
             try {
-                val (cues,providers,cached)=CaptionJobs(CaptionCache(getApplication())).generate(snapshot,media,target,config) {captionProgress=it}
-                require(cues.isNotEmpty()) {"No speech captions were found. Choose a speech track or try another provider."}
-                captionReview=CaptionReview(current.id,current.revision,cues,providers,cached)
+                val run=CaptionJobs(CaptionCache(getApplication())).generate(snapshot,media,target,config) {captionProgress=it}
+                require(run.cues.isNotEmpty()) {"No speech captions were found. Choose a speech track or try another provider."}
+                captionReview=CaptionReview(current.id,current.revision,run.cues,run.providers,run.cachedChunks,run.timedChunks,run.totalChunks)
             } finally {captionProgress=null;schedulePreview()}
         }
     }
