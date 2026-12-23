@@ -17,7 +17,7 @@ internal class PreviewScrub(
     private var sentMs: Long? = null
     val active: Boolean get() = owner != null
 
-    fun move(owner: Any, positionMs: Long) {
+    fun move(owner: Any, positionMs: Long, trimming: Boolean = false) {
         if (this.owner !== owner) {
             interrupt()
             this.owner = owner
@@ -25,9 +25,11 @@ internal class PreviewScrub(
         }
         targetMs = positionMs
         if (pendingSeek != null || targetMs == sentMs) return
+        // Give immediate feedback when the finger catches a handle. Subsequent
+        // moves are coalesced and Media3 can drop seeks while a frame is pending.
+        if (trimming && sentMs == null) sendLatest()
         pendingSeek = scope.launch {
-            // Give a fast gesture time to settle on a useful first target.
-            delay(60)
+            delay(if (trimming) 33 else 60)
             pendingSeek = null
             sendLatest()
         }

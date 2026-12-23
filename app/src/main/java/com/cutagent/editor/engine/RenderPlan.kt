@@ -148,7 +148,8 @@ object RenderPlan {
         }
         val overlays: List<TextureOverlay> = RenderTracks.pack(photos.asReversed()).asReversed().map {lane ->
             lane.singleOrNull()?.let(photo) ?:TimedPhotoLane(lane.map(photo))
-        }+titleOverlays(project.titles,output,overlayDraft,live)
+        }+titleOverlays(project.titles,output,overlayDraft,live)+
+            listOfNotNull(output.watermarkTitle(project.durationUs)?.let { TimedTitle(it,output,null) })
         val effects=overlays.chunked(MAX_OVERLAYS_PER_PASS).map<List<TextureOverlay>,Effect> {OverlayEffect(ImmutableList.copyOf(it))}
         val composition=Composition.Builder(sequences)
         // SingleInputVideoGraph only accepts DEFAULT settings. A custom compositor
@@ -170,11 +171,22 @@ internal class TimedTitle(private val title: Title,private val output: Output,pr
     private var rasterKey: Title?=null
     private var rasterVisibleEnd=-1
     private var rasterWord=-2
+    private var rasterPhase=-1
     private var revealText: String?=null
     private var revealEnds=IntArray(0)
     private var words=emptyList<CaptionWord>()
     private var wordEnds=IntArray(0)
-    private fun visual()=draft?.invoke()?.title?.takeIf {it.id==title.id} ?: live?.invoke()?.titles?.firstOrNull {it.id==title.id} ?: title
+    private var snapshot: List<Title>? = null
+    private var currentTitle = title
+    private fun visual(): Title {
+        draft?.invoke()?.title?.takeIf {it.id==title.id}?.let {return it}
+        val list=live?.invoke()?.titles ?: return title
+        if(list!==snapshot) {
+            currentTitle=list.firstOrNull {it.id==title.id} ?: title
+            snapshot=list
+        }
+        return currentTitle
+    }
     private val transparent=OverlayPlaceholder()
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val value=TextCounters.at(visual(),presentationTimeUs).forRendering()
@@ -183,10 +195,12 @@ internal class TimedTitle(private val title: Title,private val output: Output,pr
         }
         val key=Title(id=title.id,text=value.text,size=value.size,color=value.color,bold=value.bold,endUs=SECOND,wrapWidth=value.wrapWidth,alignment=value.alignment,font=value.font,decoration=value.decoration,wordStyle=value.wordStyle)
         if(value.text!=revealText) {revealText=value.text;revealEnds=TextReveal.boundaries(value.text);words=CaptionWords.words(value.text);wordEnds=words.map {it.end}.toIntArray()}
-        val visibleEnd=TextReveal.visibleEnd(value,presentationTimeUs,if(value.entrance.preset=="word_reveal") wordEnds else revealEnds)
         val activeWord=CaptionWords.active(value,presentationTimeUs,words)
-        if(bitmap==null || key!=rasterKey || visibleEnd!=rasterVisibleEnd || activeWord!=rasterWord) {
-            bitmap?.recycle();bitmap=TitleRaster.bitmap(value,output,visibleEnd,activeWord)
+        val frame=CaptionWords.frame(value,presentationTimeUs,words,activeWord,revealEnds)
+        val visibleEnd=minOf(frame.visible,TextReveal.visibleEnd(value,presentationTimeUs,if(value.entrance.preset=="word_reveal") wordEnds else revealEnds))
+        if(bitmap==null || key!=rasterKey || visibleEnd!=rasterVisibleEnd || activeWord!=rasterWord || rasterPhase!=frame.phase) {
+            bitmap?.recycle();bitmap=TitleRaster.bitmap(value,output,visibleEnd,activeWord,frame.phase)
+            rasterPhase=frame.phase
             rasterKey=key;rasterVisibleEnd=visibleEnd;rasterWord=activeWord
         }
         return checkNotNull(bitmap)

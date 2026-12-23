@@ -1,4 +1,5 @@
-Latest APK: CutAgent-0.32.1.apk
+Latest APK: CutAgent-0.49.0.apk
+Restart the updated hyper-frames-test server after active jobs finish for Daily Cricket News. Reopen AI graphics and select Daily Cricket News for a talking video.
 Copy it to your Android 10+ phone and open it from Files.
 Update the existing app without uninstalling to preserve local projects.
 Home > gear > Caption settings: enter your Groq key and optional Gemini key.

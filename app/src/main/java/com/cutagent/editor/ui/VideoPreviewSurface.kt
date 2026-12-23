@@ -14,6 +14,8 @@ import com.cutagent.editor.R
 @Composable internal fun VideoPreviewSurface(vm: EditorViewModel,modifier: Modifier=Modifier) {
     AndroidView(factory={context ->(LayoutInflater.from(context).inflate(R.layout.editor_player,null) as PlayerView).apply {
         setShutterBackgroundColor(android.graphics.Color.BLACK)
+        // Keep the last trim frame visible as the committed composition prepares.
+        setKeepContentOnPlayerReset(true)
     }},update={view ->
         if(view.player!==vm.player) view.player=vm.player
         vm.attachPreviewSurface(view) {(view.videoSurfaceView as? SurfaceView)?.holder?.surface?.isValid==true}

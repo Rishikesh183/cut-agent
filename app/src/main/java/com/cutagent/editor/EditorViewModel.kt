@@ -43,11 +43,10 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
     var captionReview by mutableStateOf<CaptionReview?>(null);private set
     private var captionJob: Job?=null
     var captionAudioTarget by mutableStateOf("main")
-    var importedFonts by mutableStateOf(CustomFonts.list(application));private set
+    /** Shared with the photo editor through [FontLibrary]: one library, no duplicate imports. */
+    val importedFonts: List<EditorFont> get()=FontLibrary.imported
     fun importFont(uri: Uri,onImported: (EditorFont)->Unit)=work {
-        val font=CustomFonts.import(getApplication(),uri)
-        FontBook.prepare(getApplication())
-        importedFonts=CustomFonts.list(getApplication())
+        val font=FontLibrary.import(getApplication(),uri)
         onImported(font)
         notice="Font added to your library"
     }
@@ -162,8 +161,10 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
     fun attachPreviewSurface(owner: Any,ready: ()->Boolean) {previewSurfaceOwner=owner;surfaceReady=ready}
     fun detachPreviewSurface(owner: Any) {if(previewSurfaceOwner===owner) {previewSurfaceOwner=null;surfaceReady={false};frameRefreshGate.reset()}}
     var previewEdge by mutableIntStateOf(1280);private set
+    private var manualPreviewDetail = false
     fun choosePreviewDetail(edge: Int) {
         require(edge in listOf(960,1280,1920))
+        manualPreviewDetail = true
         if(previewEdge!=edge) {previewEdge=edge;pipelineProject=null;schedulePreview()}
     }
     var geometryDraft by mutableStateOf<GeometryDraft?>(null); private set
@@ -184,6 +185,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
     val canvas: CanvasDimensions get()=CanvasSize.resolve(project,sources)
     init {
         FontBook.prepare(application)
+        FontLibrary.refresh(application)
         viewModelScope.launch {
             try {captionConfig=captionCredentials.load()}
             catch(e: Exception) {error="Caption credentials could not be unlocked. Re-enter them in Caption settings."}
@@ -221,6 +223,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         previewRecovery.reset()
         releasePreview(); clearGeometryDraft();row=requireNotNull(store.dao.project(id)); project=decodeProject(row!!.json)
         sources=store.sources(); Validator.validate(project,sources)
+        if(!manualPreviewDetail) previewEdge = initialPreviewEdge(project)
         selected=project.clips.firstOrNull()?.id; playhead.longValue=0; schedulePreview()
     }
     fun home()=work { voiceSetup=false;releasePreview();clearGeometryDraft();resetCaptionDownloads();captionReview=null;row=null;selected=null;project=Project() }
@@ -238,23 +241,151 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         store.delete(item.id); store.pruneUnusedSources(getApplication()); if(row?.id==item.id) home(); notice="Project deleted"
     }
     fun edit(message: String?="Saved",change: (Project)->Project) = work {
-        val current=row ?: return@work
-        val changed=ClipTransitions.prune(change(project))
+        commitEdit(change(project), message)
+    }
+
+    private fun cut(change: (Project) -> TimelineCut) {
+        player?.pause()
+        previewScrub.interrupt()
+        titlePreviewWindow = null
+        pendingPreviewPlay = null
+        work {
+            try {
+                val result = change(project)
+                commitEdit(result.project, null, result)
+            } catch (e: Exception) {
+                // A rejected trim must never leave the temporary source on screen.
+                if (e !is CancellationException) {
+                    if (pipelineProject == null) schedulePreview(immediate = true)
+                    else seek(playhead.longValue)
+                }
+                throw e
+            }
+        }
+    }
+
+    fun splitAtCursor() {
+        val id = selected ?: return
+        val position = playhead.longValue
+        cut { TimelineCut.split(it, id, position) }
+    }
+
+    fun deleteSelected() {
+        val id = selected ?: return
+        val position = playhead.longValue
+        cut { TimelineCut.delete(it, id, position) }
+    }
+
+    private var trimOwner: Any? = null
+    internal var trimFrame by mutableStateOf<TrimFrame?>(null)
+        private set
+    private var sourcePreview = false
+    private var sourceUnavailable = false
+
+    internal fun previewTrim(owner: Any, frame: TrimFrame) {
+        if (trimOwner !== owner) {
+            trimOwner?.let { cancelTrim(it) }
+            previewScrub.interrupt()
+            player?.pause()
+            pendingPreviewPlay = null
+            titlePreviewWindow = null
+            draftRefresh?.cancel()
+            trimOwner = owner
+            sourceUnavailable = false
+        }
+        if (trimFrame == frame) return
+        trimFrame = frame
+        showTrimFrame(owner, frame)
+    }
+
+    private fun showTrimFrame(owner: Any, frame: TrimFrame) {
+        val current = player?.takeIf { it.playerError == null } ?: return
+        if (frame.outside && !sourcePreview && !sourceUnavailable) {
+            // An ordinary seek beyond an in/out point would reveal the adjacent
+            // clip. Open this source once for the rest of the gesture instead.
+            val shot = TrimFrame.sourceProject(project, frame.id, sources)
+            if (shot != null) {
+                try {
+                    val composition = RenderPlan.build(shot, sources, preview = true, previewEdge = previewEdge)
+                    previewScrub.interrupt()
+                    pipelineProject = null
+                    previewFrameReady = false
+                    sourcePreview = true
+                    current.setComposition(composition, checkNotNull(frame.sourceUs) / 1000)
+                    return
+                } catch (e: Exception) {
+                    android.util.Log.w("CutAgentPreview", "Could not preview the uncut source", e)
+                    sourceUnavailable = true
+                    if (sourcePreview) {
+                        sourcePreview = false
+                        schedulePreview(immediate = true)
+                        return
+                    }
+                }
+            } else sourceUnavailable = true
+        }
+        val positionMs = if (sourcePreview) checkNotNull(frame.sourceUs) / 1000 else previewPositionMs(frame.timelineUs)
+        previewScrub.move(owner, positionMs, trimming = true)
+    }
+
+    internal fun cancelTrim(owner: Any) {
+        if (trimOwner !== owner) return
+        trimOwner = null
+        trimFrame = null
+        previewScrub.interrupt()
+        if (sourcePreview || pipelineProject == null && player != null) {
+            sourcePreview = false
+            schedulePreview(immediate = true)
+        } else player?.seekTo(previewPositionMs(playhead.longValue))
+    }
+
+    internal fun commitTrim(owner: Any, clip: Clip?, layer: LayerItem?) {
+        if (trimOwner !== owner) return
+        val frame = trimFrame ?: return
+        if (clip == null && layer == null) {
+            cancelTrim(owner)
+            return
+        }
+        previewScrub.finish(owner)
+        trimOwner = null
+        trimFrame = null
+        sourcePreview = false
+        cut { p ->
+            if (clip != null) TimelineCut.trim(p, clip, frame.left)
+            else {
+                val item = checkNotNull(layer)
+                TimelineCut(Layers.trim(p, item.id, item.startUs, item.endUs), item.id, frame.timelineUs)
+            }
+        }
+    }
+
+    private suspend fun commitEdit(next: Project, message: String?, cut: TimelineCut? = null) {
+        val current = row ?: return
+        val changed = ClipTransitions.prune(next)
+        if (changed == project) return
         row=store.commit(current.id,current.revision,changed); project=decodeProject(row!!.json)
         inspectorEpoch++
         if(!geometryGestureActive) clearGeometryDraft()
-        if(selected !in (project.clips.map { it.id }+project.titles.map { it.id }+project.music.map { it.id }+project.images.map {it.id})) selected=project.clips.firstOrNull()?.id
-        playhead.longValue=playhead.longValue.coerceIn(0,project.durationUs)
+        if (cut != null) {
+            selected = cut.selected
+            playhead.longValue = cut.positionUs
+        } else {
+            if(selected !in (project.clips.map { it.id }+project.titles.map { it.id }+project.music.map { it.id }+project.images.map {it.id})) selected=project.clips.firstOrNull()?.id
+            playhead.longValue=playhead.longValue.coerceIn(0,project.durationUs)
+        }
         if(message!=null) notice=message
-        schedulePreview()
+        schedulePreview(immediate = cut != null)
     }
     fun updateClip(clip: Clip)=edit { p -> p.copy(clips=p.clips.map { if(it.id==clip.id) clip else it }) }
     fun history(step: Int)=work {
         val current=row ?: return@work
+        player?.pause();previewScrub.interrupt()
         clearGeometryDraft();row=store.history(current.id,current.revision,step); project=decodeProject(row!!.json)
         inspectorEpoch++
-        if(selected !in (project.clips.map {it.id}+project.titles.map {it.id}+project.music.map {it.id}+project.images.map {it.id})) selected=project.clips.firstOrNull()?.id
-        playhead.longValue=playhead.longValue.coerceAtMost(project.durationUs); schedulePreview()
+        playhead.longValue=playhead.longValue.coerceAtMost(project.durationUs)
+        if (project.titles.none { it.id == selected } && project.music.none { it.id == selected } && project.images.none { it.id == selected })
+            selectAtPlayhead()
+        schedulePreview(immediate = true)
     }
     fun addTitle()=work {
         val current=requireNotNull(row)
@@ -302,7 +433,14 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
             // Anchor the complete rendered box above a 4% bottom margin, including
             // wrapped lines, outlines and background padding. Stored anchors are centers.
             val box=TitleRaster.box(title,dimensions,dimensions.width.toFloat(),dimensions.height.toFloat())
-            title.copy(y=(.96f-box.height/(2*dimensions.height)).coerceIn(0f,1f))
+            val bottom=(.96f-box.height/(2*dimensions.height)).coerceIn(0f,1f)
+            val y=when {
+                project.images.any {it.id=="stage-bg"} && dimensions.height>dimensions.width ->.5f
+                title.wordStyle.pattern !in CaptionWords.animated ->bottom
+                dimensions.height>dimensions.width ->.69f
+                else ->.81f
+            }
+            title.copy(y=minOf(y,bottom))
         }
         require(project.titles.size+titles.size<=200) {"This edit supports 200 text items. Remove some cues or use a shorter narration selection."}
         val changed=project.copy(titles=project.titles+titles)
@@ -320,13 +458,20 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         require(source.captionGroupId.isNotBlank())
         p.copy(titles=p.titles.map {if(it.captionGroupId!=source.captionGroupId) it else it.copy(entrance=entrance,exit=exit)})
     }
+    fun resetCaptionOverrides(group: String)=edit("Custom captions reset") {p ->
+        val base=p.titles.firstOrNull {it.captionGroupId==group && !it.customCaptionStyle}
+            ?:p.titles.first {it.captionGroupId==group}
+        p.copy(titles=p.titles.map {t ->if(t.captionGroupId!=group || !t.customCaptionStyle) t else
+            t.copy(customCaptionStyle=false,size=base.size,color=base.color,bold=base.bold,font=base.font,
+                decoration=base.decoration,wordStyle=base.wordStyle,capitalize=base.capitalize,entrance=base.entrance)})
+    }
     fun styleCaptionGroup(id: String,template: Title?=null,copyEntrance: Boolean=false)=edit(null) {p ->
         val saved=p.titles.first {it.id==id}
         val source=template ?:saved
         require(source.id==saved.id && source.captionGroupId==saved.captionGroupId)
         require(source.captionGroupId.isNotBlank())
         p.copy(titles=p.titles.map {if(it.captionGroupId!=source.captionGroupId) it else it.copy(
-            x=source.x,y=source.y,size=source.size,color=source.color,bold=source.bold,font=source.font,
+            customCaptionStyle=false,x=source.x,y=source.y,size=source.size,color=source.color,bold=source.bold,font=source.font,
             wrapWidth=source.wrapWidth,alignment=source.alignment,scale=source.scale,rotation=source.rotation,
             stretchX=source.stretchX,stretchY=source.stretchY,decoration=source.decoration,wordStyle=source.wordStyle,capitalize=source.capitalize,
             entrance=if(copyEntrance) source.entrance else it.entrance)})
@@ -400,6 +545,10 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
             } finally {importing=false}
         }
     }
+    fun navigateTo(us: Long) {
+        seek(us)
+        if (selectedClip != null) selectAtPlayhead()
+    }
     fun seek(us: Long) {
         previewScrub.interrupt()
         titlePreviewWindow=null
@@ -408,8 +557,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         playhead.longValue=target
         player?.seekTo(previewPositionMs(target))
     }
-    private fun previewPositionMs(us: Long): Long =
-        us.coerceIn(0, (project.durationUs - 1_000).coerceAtLeast(0)) / 1_000
+    private fun previewPositionMs(us: Long): Long = TrimFrame.playerMs(project, us)
 
     internal fun scrubTo(owner: Any, us: Long) {
         titlePreviewWindow = null
@@ -422,7 +570,12 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
     internal fun finishScrub(owner: Any) {
         previewScrub.finish(owner)
     }
+    fun selectAtPlayhead() {
+        selected = (project.placements().firstOrNull { playhead.longValue < it.endUs }?.clip ?: project.clips.lastOrNull())?.id
+    }
+
     fun togglePlay() {
+        if (trimOwner != null) return
         previewScrub.interrupt()
         titlePreviewWindow=null
         if(player==null || player?.playerError!=null) {
@@ -431,7 +584,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
             schedulePreview(resume=true)
         } else player?.let { if(it.playWhenReady) it.pause() else { if(playhead.longValue>=project.durationUs-20_000) seek(0); it.play() } }
     }
-    fun updateClock() { player?.let { if(it.isPlaying && !previewScrub.active) {
+    fun updateClock() { player?.let { if(it.isPlaying && trimOwner==null && !previewScrub.active) {
         val now=(it.currentPosition*1000).coerceIn(0,project.durationUs)
         val preview=titlePreviewWindow
         if(preview!=null && now>=preview.endUs) {
@@ -497,7 +650,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         if(draftRefresh?.isActive!=true) draftRefresh=viewModelScope.launch {
             delay(if(previewCanRedraw) 16 else 80)
             player?.let {p ->
-                if(previewScrub.active || p.isPlaying || p.playWhenReady || p.playerError!=null || !foreground || !surfaceReady()) return@let
+                if(trimOwner!=null || previewScrub.active || p.isPlaying || p.playWhenReady || p.playerError!=null || !foreground || !surfaceReady()) return@let
                 if(previewCanRedraw && previewFrameReady) {
                     if(frameRefreshGate.request()) {
                         p.experimentalRedrawLastFrame()
@@ -528,7 +681,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         p.copy(clips=p.clips.map {if(it.id==id) it.copy(geometry=geometry) else it})
     }
     fun setForeground(value: Boolean) { if(!value) flushAutoSave();foreground=value; if(value) schedulePreview() else releasePreview() }
-    private fun schedulePreview(resume: Boolean?=null) {
+    private fun schedulePreview(resume: Boolean?=null, immediate: Boolean=false) {
         if(resume!=null) pendingPreviewPlay=resume
         previewJob?.cancel()
         liveProject.set(project)
@@ -540,13 +693,14 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
                 (d.title==null || project.titles.firstOrNull {it.id==d.title.id}==d.title)) {overlayDraft=null;shaderOverlayDraft.set(null)}
         }
         if(player!=null && player?.playerError==null && pipelineProject?.let {PreviewChanges.canReuse(it,project,sources)}==true) {
-            if(!playing) refreshDraftFrame()
+            if (immediate) player?.seekTo(previewPositionMs(playhead.longValue))
+            else if(!playing) refreshDraftFrame()
             return
         }
         previewJob=viewModelScope.launch {
-            delay(180)
+            if (!immediate) delay(180)
             // Buffering can set isPlaying=false while the user's Play request remains active.
-            val shouldPlay=pendingPreviewPlay ?: player?.playWhenReady ?: playing
+            val shouldPlay=trimOwner==null && (pendingPreviewPlay ?: player?.playWhenReady ?: playing)
             pendingPreviewPlay=null
             val position=playhead.longValue
             releasePlayer()
@@ -572,17 +726,25 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
                         }
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if(player===p && !previewScrub.active && playbackState==Player.STATE_ENDED) playhead.longValue=project.durationUs
+                        if(player===p && trimOwner==null && !previewScrub.active && playbackState==Player.STATE_ENDED) playhead.longValue=project.durationUs
                     }
                     override fun onPlayerError(e: PlaybackException) {
                         if(player!==p) return
                         android.util.Log.e("CutAgentPreview","Playback failed",e)
+                        if (sourcePreview) {
+                            // A failed isolated shot must not consume the recovery
+                            // attempt for normal playback, or overwrite the cut time.
+                            sourceUnavailable=true
+                            sourcePreview=false
+                            schedulePreview(resume=false)
+                            return
+                        }
                         if(previewRecovery.retry(e)) {
                             if(PreviewPipeline.graphicsAllocationFailure(e) && !compatibilityRetry) {
                                 compatibilityRetry=true;useReplayCache=false;previewEdge=minOf(previewEdge,960)
                                 notice="Preview switched to compatibility mode"
                             }
-                            if (!previewScrub.active) playhead.longValue=(p.currentPosition*1000).coerceIn(0,project.durationUs)
+                            if (trimOwner==null && !previewScrub.active) playhead.longValue=(p.currentPosition*1000).coerceIn(0,project.durationUs)
                             schedulePreview(resume=p.playWhenReady)
                         } else error=PreviewPipeline.errorMessage(e)+". Tap Play to retry the preview."
                     }
@@ -590,6 +752,7 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
                 p.setComposition(composition, previewPositionMs(position))
                 p.prepare()
                 p.playWhenReady=shouldPlay
+                trimOwner?.let { owner -> trimFrame?.let { showTrimFrame(owner, it) } }
             } catch(e: CancellationException) {throw e} catch(e: Exception) {
                 android.util.Log.e("CutAgentPreview","Preview setup failed",e)
                 releasePlayer()
@@ -598,13 +761,17 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         }
     }
     private fun releasePlayer() {
+        sourcePreview=false
         previewScrub.discard()
         titlePreviewWindow=null;refreshTimeout?.cancel();frameRefreshGate.reset();draftRefresh?.cancel()
         val previous=player
         player=null;playing=false;previewFrameReady=false;pipelineProject=null
         previous?.release()
     }
-    fun releasePreview() { previewJob?.cancel();pendingPreviewPlay=null;releasePlayer() }
+    fun releasePreview() {
+        trimOwner=null;trimFrame=null
+        previewJob?.cancel();pendingPreviewPlay=null;releasePlayer()
+    }
     fun export()=startExport()
     fun downloadAudio(target: String=captionAudioTarget)=startExport(target)
     private fun startExport(audioTarget: String?=null)=work {

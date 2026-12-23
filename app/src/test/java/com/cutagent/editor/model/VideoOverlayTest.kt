@@ -10,6 +10,24 @@ class VideoOverlayTest {
         "video" to Source("video","/video","Overlay","video/mp4",8*SECOND,1920,1080,true),
         "photo" to Source("photo","/photo","Photo","image/png",5*SECOND,1000,1000))
     private fun project(vararg overlays: ImageLayer)=Project(clips=listOf(Clip(sourceId="base",outUs=30*SECOND)),images=overlays.toList())
+    @Test fun `extra overlay capacity is for stills and staggered items share a track`() {
+        fun sequence(count: Int,videos: Int)=List(count) { i ->
+            ImageLayer(sourceId=if(i<videos) "video" else "photo",startUs=i*400_000L,endUs=(i+1)*400_000L)
+        }
+        val photos=sequence(64,0)
+        Validator.validate(project(*photos.toTypedArray()),sources)
+        assertEquals(1,RenderTracks.pack(photos).size)
+        Validator.validate(project(*sequence(64,32).toTypedArray()),sources)
+        assertThrows(IllegalArgumentException::class.java) {Validator.validate(project(*sequence(65,0).toTypedArray()),sources)}
+        assertThrows(IllegalArgumentException::class.java) {Validator.validate(project(*sequence(64,33).toTypedArray()),sources)}
+    }
+    @Test fun `eight simultaneous overlays still leave no room for another title`() {
+        val p=project(*Array(64) {i -> ImageLayer(sourceId="photo",startUs=i/8*SECOND,endUs=(i/8+1)*SECOND)})
+        Validator.validate(p,sources)
+        val title=Title(text="Score",startUs=0,endUs=SECOND)
+        Validator.validate(p.copy(images=p.images.drop(1),titles=listOf(title)),sources)
+        assertThrows(IllegalArgumentException::class.java) {Validator.validate(p.copy(titles=listOf(title)),sources)}
+    }
     @Test fun `overlay track accepts photos and videos and keeps five second defaults`() {
         val range=Layers.defaultRange(30*SECOND,10*SECOND,sources.getValue("video").durationUs)
         val p=project(ImageLayer(sourceId="video",startUs=range.startUs,endUs=range.endUs),ImageLayer(sourceId="photo",endUs=5*SECOND))

@@ -41,7 +41,18 @@ val projectJson = Json { encodeDefaults = true; ignoreUnknownKeys = false }
 // "custom" is the decoding default so v1 output objects retain their saved dimensions.
 @Serializable data class Output(val width: Int = 1280, val height: Int = 720, val fps: Int = 30,
     val cover: Boolean = false, val ratio: String = "custom", val background: String = "#000000",
-    val fillMode: String="solid",val blurFill: Float=.6f,val blurFillDim: Float=.15f)
+    val fillMode: String="solid",val blurFill: Float=.6f,val blurFillDim: Float=.15f,
+    val watermark: String="")
+
+fun Output.watermarkTitle(duration: Long): Title? {
+    val label=watermark.trim().replace(Regex("\\s+")," ").take(24)
+    if(label.isEmpty() || duration<=0) return null
+    val portrait=height>width
+    val size=minOf(if(portrait) 12f else 18f,(if(portrait) 136f else 265f)/label.length)
+    return Title(id="output-watermark",text=label,endUs=duration,x=if(portrait) .762f else .85f,
+        y=.93f,size=size,font="montserrat_black",decoration=TextDecoration(
+            background="#0C1016",backgroundOpacity=.68f,padding=4f,cornerRadius=2f,shadow="none"))
+}
 @Serializable data class Clip(
     val id: String = newId(), val sourceId: String="", val inUs: Long = 0, val outUs: Long,
     val speed: Float = 1f, val volume: Float = 1f, val muted: Boolean = false,
@@ -76,7 +87,7 @@ val projectJson = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val decoration: TextDecoration=TextDecoration(),val captionGroupId: String="",
     val wordStyle: CaptionWordStyle=CaptionWordStyle(),val capitalize: Boolean=false,val counter: TextCounter=TextCounter(),
     /** Speech-synced start of each word, relative to startUs. Ignored (estimated instead) once the word count changes. */
-    val wordStartsUs: List<Long> =emptyList()) {
+    val wordStartsUs: List<Long> =emptyList(),val customCaptionStyle: Boolean=false) {
     val displayText: String get()=if(capitalize) text.uppercase(java.util.Locale.ROOT) else text
     /** New timing that keeps speech-synced word starts on the same moments of the timeline. */
     fun retimed(start: Long,end: Long): Title=copy(startUs=start,endUs=end,wordStartsUs=wordStartsUs.map {(it+startUs-start).coerceAtLeast(0)})
@@ -112,7 +123,8 @@ object Validator {
     fun validate(p: Project, sources: Map<String, Source>) {
         require(p.format == "cutagent-native" && p.version == 15) { "Unsupported project format or version" }
         ClipTransitions.validate(p)
-        require(p.clips.size <= 1000 && p.titles.size <= 200 && p.music.size <= 8 && p.images.size<=32)
+        require(p.clips.size <= 1000 && p.titles.size <= 200 && p.music.size <= 8)
+        require(p.images.size<=64) {"Up to 64 photo and video overlays per project."}
         val ids = p.clips.map { it.id } + p.titles.map { it.id } + p.music.map { it.id } + p.images.map {it.id}
         require(ids.all { it.isNotBlank() } && ids.distinct().size == ids.size) { "Duplicate layer IDs" }
         val canvas=CanvasSize.resolve(p,sources)
@@ -188,7 +200,10 @@ object Validator {
             PointEffects.validate(layer.pointEffects,layer.endUs-layer.startUs)
         }
         var activeVideos=0
-        p.images.filter {sources[it.sourceId]?.image==false}.flatMap {listOf(it.startUs to 1,it.endUs to -1)}
+        // The extra slots are for stills. Keep the original project-wide video budget.
+        val videos=p.images.filter {sources[it.sourceId]?.image==false}
+        require(videos.size<=32) {"Up to 32 video overlays per project."}
+        videos.flatMap {listOf(it.startUs to 1,it.endUs to -1)}
             .sortedWith(compareBy<Pair<Long,Int>> {it.first}.thenBy {it.second}).forEach {
                 activeVideos+=it.second
                 require(activeVideos<=3) {"Up to three video overlays can overlap. Move or shorten a layer."}

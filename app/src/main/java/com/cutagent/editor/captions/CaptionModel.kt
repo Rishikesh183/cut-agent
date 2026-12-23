@@ -90,6 +90,20 @@ object Captioning {
     val presets=listOf(
         CaptionPreset("bold_pop","Bold pop","montserrat_black",true,"#FFFFFF",
             CaptionWordStyle(pattern="karaoke",highlightColor="#F7C204",emphasisScale=1.15f),TextDecoration(strokeWidth=3f,shadow="hard")),
+        CaptionPreset("paper_mark","Paper Mark","playfair",true,"#FFF9ED",
+            CaptionWordStyle(pattern="paper_mark",highlightColor="#BD1B32",padding=3f,cornerRadius=0f),
+            TextDecoration(shadow="hard",strokeWidth=1f),entrance="none",capitalize=false),
+        CaptionPreset("signal_type","Signal Type","mono",true,"#FFFFFF",
+            CaptionWordStyle(pattern="signal_type",highlightColor="#FFC257"),
+            TextDecoration(background="#09131C",backgroundOpacity=.9f,padding=2f,cornerRadius=0f,shadow="none",backgroundMode="lines"),entrance="none"),
+        CaptionPreset("punch","Punch","anton",false,"#FFFFFF",
+            CaptionWordStyle(pattern="punch",highlightColor="#BCFF54"),
+            TextDecoration(strokeWidth=2f,shadow="hard"),entrance="none"),
+        CaptionPreset("soft_rise","Soft Rise","montserrat",true,"#FFFFFF",
+            CaptionWordStyle(pattern="soft_rise",highlightColor="#BEE6FF",emphasisScale=1f),
+            TextDecoration(strokeWidth=1.5f,shadow="hard"),entrance="none"),
+        CaptionPreset("boxed","Boxed","montserrat",true,"#FFFFFF",CaptionWordStyle(),
+            TextDecoration(background="#101820",backgroundOpacity=.92f,padding=2f,cornerRadius=2f,shadow="none",backgroundMode="lines"),entrance="none"),
         CaptionPreset("word_build","Word by word","montserrat_black",true,"#FFFFFF",
             CaptionWordStyle(pattern="reveal",highlightColor="#3DFF8B",emphasisScale=1.12f),TextDecoration(strokeWidth=3f,shadow="hard"),entrance="none"),
         CaptionPreset("beast","Beast","luckiest_guy",false,"#FFFFFF",
@@ -181,15 +195,58 @@ object Captioning {
             }
         }
     }
+    /** Keep cue boundaries (including edits and pauses). Split only inside a cue. */
+    fun groups(cues: List<CaptionCue>,pattern: String): List<CaptionCue> {
+        if(pattern !in CaptionWords.animated) return shortCues(cues)
+        val target=if(pattern=="punch") 2 else 3
+        return cues.flatMap {cue ->
+            val parts=CaptionWords.words(cue.text)
+            val words=parts.map {cue.text.substring(it.start,it.end)}
+            val timed=cue.words.size==words.size
+            val weight=parts.sumOf {it.weight}
+            val groups=mutableListOf<CaptionCue>()
+            var first=0
+            var start=cue.startUs
+            while(first<words.size) {
+                var next=first+1
+                while(next<words.size && next-first<=target) {
+                    val previous=words[next-1]
+                    if(previous.last() in ".!?…" || (timed && cue.words[next]-cue.words[next-1]>600_000L)) break
+                    val figure=previous.last().isDigit() && words[next].trimEnd('.',',','!','?').lowercase() in units
+                    if(next-first==target && !figure && words.size-next!=1) break
+                    if(!figure && words.subList(first,next+1).joinToString(" ").length>19) break
+                    if(!figure && next-first==target-1 && words[next].last().isDigit() && next+1<words.size &&
+                        words.subList(first,next+2).joinToString(" ").length>19) break
+                    next++
+                }
+                val boundary=when {
+                    next==words.size ->cue.endUs
+                    timed ->cue.words[next]
+                    else ->cue.startUs+(cue.endUs-cue.startUs)*parts.take(next).sumOf {it.weight}/weight
+                }
+                val latest=cue.endUs-(words.size-next)
+                require(latest>start) {"Caption timing is too short. Regenerate this phrase."}
+                val end=boundary.coerceIn(start+1,latest)
+                val starts=if(timed) cue.words.subList(first,next).map {it.coerceIn(start,end-1)} else emptyList()
+                groups.add(CaptionCue(start,end,words.subList(first,next).joinToString(" "),starts))
+                first=next
+                start=end
+            }
+            groups
+        }
+    }
+    private val units=setOf("runs","run","overs","over","wickets","wicket","balls","ball","crore","cr","lakh",
+        "km/h","kph","mph","years","days","seconds","minutes","points","%")
     fun preset(title: Title,style: String): Title {
         val p=preset(style)
         return title.copy(font=p.font,bold=p.bold,color=p.color,wordStyle=p.wordStyle,decoration=p.decoration,
             entrance=if(p.entrance=="none") Animation() else Animation(p.entrance,minOf(180_000L,(title.endUs-title.startUs)/4).coerceAtLeast(50_000)))
     }
     fun titles(cues: List<CaptionCue>,style: String,group: String=newId(),color: String?=null,wordStyle: CaptionWordStyle?=null,capitalize: Boolean=true): List<Title> {
-        preset(style)
-        return shortCues(cues).map {cue ->
-            val title=preset(Title(text=cue.text,startUs=cue.startUs,endUs=cue.endUs,x=.5f,y=.9f,size=36f,wrapWidth=.85f,captionGroupId=group,
+        val pattern=wordStyle?.pattern ?:preset(style).wordStyle.pattern
+        return groups(cues,pattern).map {cue ->
+            val title=preset(Title(text=cue.text,startUs=cue.startUs,endUs=cue.endUs,x=.5f,y=.9f,
+                size=when(pattern) {"signal_type","soft_rise" ->29f;"paper_mark" ->32f;else ->36f},wrapWidth=.85f,captionGroupId=group,
                 wordStartsUs=cue.words.map {it-cue.startUs}),style)
             title.copy(color=color ?:title.color,wordStyle=wordStyle ?:title.wordStyle,capitalize=capitalize)
         }

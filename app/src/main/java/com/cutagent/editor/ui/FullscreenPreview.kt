@@ -39,7 +39,7 @@ import com.cutagent.editor.EditorViewModel
             VideoPreviewSurface(vm,Modifier.weight(1f).fillMaxWidth())
             Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=onClose) {Icon(Icons.Outlined.FullscreenExit,"Exit full screen",tint=Color.White)}
-                IconButton(onClick={vm.seek(0)}) {Icon(Icons.Outlined.SkipPrevious,"Go to start",tint=Color.White)}
+                IconButton(onClick={vm.navigateTo(0)}) {Icon(Icons.Outlined.SkipPrevious,"Go to start",tint=Color.White)}
                 IconButton(onClick={vm.togglePlay()},enabled=vm.player!=null) {Icon(if(vm.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(vm.playing) "Pause" else "Play",tint=Color.White)}
                 PreviewSeekSlider(vm, Modifier.weight(1f))
                 Text(timecode(vm.playhead.longValue),color=Color.White,fontSize=11.sp,modifier=Modifier.padding(horizontal=8.dp))

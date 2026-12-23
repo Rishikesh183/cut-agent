@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "contentVersion": 17,
-  "appVersion": "0.22.0",
+  "contentVersion": 19,
+  "appVersion": "0.43.0",
   "locale": "en",
   "articles": [
     {
@@ -9,16 +9,16 @@
       "category": "Start here",
       "title": "Make your first edit",
       "summary": "Create a project, add footage, make a cut and save a video.",
-      "location": "Home → New project; editor toolbar → Clips; top right → Export",
+      "location": "Home → New project; bottom toolbar → Add → Clips; top right → Export",
       "prerequisites": [],
       "steps": [
         "Tap New project on Home, enter a name and tap Create.",
-        "Tap Clips in the editor toolbar and choose a video or photo. You can also start with Background.",
+        "Tap Add → Clips in the bottom toolbar and choose a video or photo. You can also start with Background.",
         "Drag the timeline under the center line to find a moment. Tap a clip, then Split to cut there.",
         "Press Play below the preview. Tap Export at the top right when ready."
       ],
       "tips": [
-        "The top area is the video preview; playback buttons sit directly below it. Editing tools sit above the layers. An open controls panel temporarily replaces the timeline and toolbar; Done or Close returns them.",
+        "The top area is the video preview; playback buttons sit directly below it. Editing tools sit below the timeline. Add stays at the bottom left while you swipe through tools. An open controls panel temporarily replaces the timeline and toolbar; Done or Close returns them.",
         "Swipe the toolbar horizontally to reveal more tools. Your changes save on this device automatically."
       ],
       "keywords": [
@@ -68,14 +68,14 @@
       "category": "Timeline",
       "title": "Scrub, zoom and preview",
       "summary": "Move through the edit and zoom from seconds down to frames.",
-      "location": "Below preview → Play, time display and full-screen icon; Layers → Zoom slider and −/+",
+      "location": "Below preview → Play, time display and full-screen icon; magnifier beside the ruler → Zoom slider and −/+",
       "prerequisites": [
         "Add a clip or a background to the main Video track."
       ],
       "steps": [
         "Press Play/Pause below the preview. Use the adjacent start button to return to the beginning.",
         "Drag horizontally on the timeline: the ruler and all layer bars move beneath a fixed center playhead.",
-        "Use the Zoom slider, −/+ buttons or a two-finger pinch on the timeline to change detail.",
+        "Pinch to zoom or tap the magnifier beside the ruler for the slider and −/+ buttons. Tap the time display to open the seek bar.",
         "Tap the full-screen icon beside the time display to inspect the video; use Back or the exit icon to return."
       ],
       "tips": [
@@ -103,18 +103,19 @@
       "category": "Timeline",
       "title": "Trim, split, copy and reorder clips",
       "summary": "Build the main sequence without altering original files.",
-      "location": "Toolbar above layers → Split, Copy, Delete; selected clip → Edit → Clip",
+      "location": "Bottom toolbar → Split, Copy, Delete; selected clip → Edit → Clip",
       "prerequisites": [
         "Import footage with Clips and select its main-track bar."
       ],
       "steps": [
-        "Drag either end of a main clip to trim. For exact values open Edit → Clip and change Source in / Source out in seconds.",
+        "Drag the left grip to preview the first frame or the right grip to preview the last frame you keep. The ruler shows the cut time and duration. Lift your finger to save one edit. For exact values open Edit → Clip and change Source in / Source out in seconds.",
         "Move the playhead inside the selected clip, then tap Split.",
-        "Tap Copy to duplicate the selected item or Delete to remove it.",
+        "Tap Copy to duplicate or Delete to remove the selected piece. The following footage moves back to close the gap.",
         "Open Edit → Clip and use Earlier / Later to change main-clip order.",
         "Use Speed for slow/fast motion, Original sound for volume, and Mute clip to silence that clip."
       ],
       "tips": [
+        "To recover a cut from the original recording, select the following clip and pull its left grip to the left. Hold near the screen edge to keep scrolling. The grip snaps near the preceding clip’s source end. When you extend a video, you see the original shot on its own until you let go. Use Undo to restore the entire edit.",
         "Speed ranges from 0.25× to 4×; audio pitch follows speed.",
         "Keep at least 0.05 seconds on each side of a split. Trimming the main sequence can shorten layers that extend past the new video end.",
         "After splitting, tap + at the join to choose None, Fade through black, Flash white or Zoom fade. Transitions keep the edit length and existing caption/audio times unchanged."
@@ -140,15 +141,15 @@
       "category": "Timeline",
       "title": "Add, fold and move layers",
       "summary": "Text, overlays and audio share tracks when their timings do not overlap.",
-      "location": "Toolbar → Layer; timeline left labels → Overlay, Text, Audio and fold arrows",
+      "location": "Bottom toolbar → Add, then use the track labels on the left",
       "prerequisites": [
         "Add a main clip or background first."
       ],
       "steps": [
-        "Tap Layer and choose Text, Overlay, Audio layer or Sound effects.",
+        "Tap Add and choose Text, Overlay, Audio layer or Sound effects.",
         "Tap any bar to select that item. Hold a bar, then drag it to move it in time.",
         "Drag its left or right edge to change timing. Double-tap the bar or tap Edit for its bottom controls.",
-        "Tap a group arrow or track arrow to fold/open it. Fold all / Open all changes timeline space, not visibility in the video."
+        "Tap the track label to fold or expand it. Tap the magnifier beside the ruler for Fold all or Open all."
       ],
       "tips": [
         "Text, imported overlays and imported audio start with up to five seconds, limited by source/edit duration. Near the end they may start earlier to fit. Built-in short sounds use their own duration.",
@@ -248,13 +249,13 @@
       "category": "Canvas & framing",
       "title": "Add a solid or gradient background clip",
       "summary": "Make a title card or a colored base beneath overlays.",
-      "location": "Toolbar → Background; selected background → Edit BG",
+      "location": "Toolbar → Add → Background; selected background → Edit BG",
       "prerequisites": [],
       "steps": [
-        "Tap Background and choose a solid color or gradient. It appends a five-second clip to the main Video track.",
+        "Tap Add → Background and choose a solid color or gradient. It appends a five-second clip to the main Video track.",
         "Select that clip and tap Edit BG to change duration, colors, solid/gradient style or gradient direction.",
-        "Use Layer → Text or Overlay to add content above it.",
-        "For a landscape video in a mobile frame, start with a background, choose Canvas → 9:16, then add the video through Layer → Overlay."
+        "Use Add → Text or Overlay to add content above it.",
+        "For a landscape video in a mobile frame, start with a background, choose Canvas → 9:16, then add the video through Add → Overlay."
       ],
       "tips": [
         "An empty edit starting with a background defaults to 9:16. Existing canvas settings stay in place.",
@@ -280,7 +281,7 @@
       "category": "Canvas & framing",
       "title": "Move, resize, stretch and rotate overlays",
       "summary": "Arrange a photo or video inside the canvas with touch controls.",
-      "location": "Toolbar → Layer → Overlay; paused preview selection grips; Size or Edit → Position",
+      "location": "Toolbar → Add → Overlay; paused preview selection grips; Size or Edit → Position",
       "prerequisites": [
         "Add a photo/video overlay, then select its layer at a time when it is visible."
       ],
@@ -351,12 +352,12 @@
       "category": "Text & style",
       "title": "Write text, choose fonts and colors",
       "summary": "Add readable titles using offline fonts and the color wheel.",
-      "location": "Toolbar → Layer → Text; selected text → Edit text; bottom panel → Text / Style",
+      "location": "Toolbar → Add → Text; selected text → Edit text; bottom panel → Text / Style",
       "prerequisites": [
         "Add a clip or background before a text layer."
       ],
       "steps": [
-        "Tap Layer → Text to add a title of up to five seconds.",
+        "Tap Add → Text to add a title of up to five seconds.",
         "Select its bar and tap Edit text, or double-tap the text in the preview, to edit its words in the bottom panel. Playback pauses and the field stays above the keyboard. The keyboard covers the lower workspace; the video keeps its size and position. The text panel may float over part of the preview.",
         "Open Style to hide the keyboard. Choose Essentials, Pop, Bold, Sport, Modern, Elegant, Handwritten or Telugu, swipe the font row, then choose a font. The sample follows Bold; size and color remain editable.",
         "Use Timing for Start / End in seconds, and Effects for entrance/exit animation. Done closes text entry and returns to the timeline; valid changes save automatically while you type.",
@@ -585,12 +586,12 @@
       "category": "Audio",
       "title": "Add built-in sound effects",
       "summary": "Audition and add one of 13 offline cues at the playhead.",
-      "location": "Toolbar → Layer → Sound effects; bottom Sounds panel",
+      "location": "Toolbar → Add → Sound effects; bottom Sounds panel",
       "prerequisites": [
         "Add a main clip or background, then position the playhead where the cue should begin."
       ],
       "steps": [
-        "Tap Layer → Sound effects to open the starter library below the preview.",
+        "Tap Add → Sound effects to open the starter library below the preview.",
         "Tap a sound's play icon to listen. Only one library sample plays at a time.",
         "Tap Add beside the desired cue, including shutter, typing, boom, ding, swoosh-up, crowd cheer or bat crack.",
         "The sound appears as a selected Audio layer. Open Edit → Audio to adjust its timing, volume or fades."
@@ -629,12 +630,12 @@
       "category": "Audio",
       "title": "Import music and balance audio",
       "summary": "Set when sound plays and how loudly it mixes with the video.",
-      "location": "Toolbar → Layer → Audio layer; selected audio → Edit → Audio; Canvas → Mute entire edit",
+      "location": "Toolbar → Add → Audio layer; selected audio → Edit → Audio; Canvas → Mute entire edit",
       "prerequisites": [
         "Add a main clip or background before importing audio."
       ],
       "steps": [
-        "Tap Layer → Audio layer to choose a file from the phone.",
+        "Tap Add → Audio layer to choose a file from the phone.",
         "Select the new Audio bar and open Edit → Audio.",
         "Set Start / End for timeline timing and Source in for the point to begin inside the audio file.",
         "Adjust volume, mute and fade in/out. To change a video's own sound, use that clip's Clip controls or the video overlay's Style controls."
@@ -806,7 +807,7 @@
       ],
       "steps": [
         "Open Caption settings, choose Auto or Groq, enter your Groq key and save. For backup, enable Gemini and enter its own key. Hosted/OpenAI settings are optional.",
-        "Tap Captions above the layers, then Generate captions. Choose the main speech track, a single clip, a video overlay or imported narration. Main-track selection excludes added soundtrack and SFX.",
+        "Tap Captions below the timeline, then Generate captions. Choose the main speech track, a single clip, a video overlay or imported narration. Main-track selection excludes added soundtrack and SFX.",
         "Tap Generate English captions. Only the selected speech audio is uploaded. Cancel stops the phone job without changing the project; completed chunks are cached.",
         "Review the short captions (up to five words each) and their timings. Remove unwanted phrases, tap a style tile (Bold pop, Word by word, Beast, Karaoke fill, Neon glow, Line boxes, Sport, Comic, Clean or a classic style; each tile previews its font and colors), then tap Add captions to Text.",
         "Caption bars share Text tracks with other text. A second track appears only for overlapping items. Tap a bar to select that cue; double-tap to edit its words.",

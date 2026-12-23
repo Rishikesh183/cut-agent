@@ -43,7 +43,7 @@ import kotlin.math.min
                     TextButton(onClick=onBackground) {Text("Add background")}
                 }
             }
-            if(arrange && !exporting && vm.project.clips.isNotEmpty()) PreviewSelection(vm,onEditText,Modifier.matchParentSize())
+            if(arrange && !exporting && vm.trimFrame==null && vm.project.clips.isNotEmpty()) PreviewSelection(vm,onEditText,Modifier.matchParentSize())
         }
     }
 }

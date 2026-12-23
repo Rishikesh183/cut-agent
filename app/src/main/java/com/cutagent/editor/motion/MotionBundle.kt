@@ -49,7 +49,7 @@ object MotionBundle {
     }
 
     /** Imports a server bundle as a new project and returns its id. Media is copied and verified by SHA-256. */
-    suspend fun import(context: Context,store: Store,zipFile: File,name: String): String=withContext(Dispatchers.IO) {
+    suspend fun import(context: Context,store: Store,zipFile: File,name: String,watermark: String=""): String=withContext(Dispatchers.IO) {
         val dir=File(context.filesDir,"sources").apply {mkdirs()}
         val copied=mutableListOf<File>()
         val inserted=mutableListOf<String>()
@@ -84,6 +84,7 @@ object MotionBundle {
                 }
                 fun map(id: String)=if(id.isEmpty()) id else requireNotNull(ids[id]) {"Bundle references unknown media $id"}
                 val remapped=project.copy(
+                    output=project.output.copy(watermark=watermark),
                     clips=project.clips.map {it.copy(sourceId=map(it.sourceId))},
                     music=project.music.map {it.copy(sourceId=map(it.sourceId))},
                     images=project.images.map {it.copy(sourceId=map(it.sourceId))})

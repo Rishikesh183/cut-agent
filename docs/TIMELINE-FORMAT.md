@@ -121,8 +121,8 @@ private path is not a usable path on a server or another phone; JSON alone does
 not transfer its bytes. SHA-256 helps check copied content, but the renderer does
 not automatically fetch assets by digest.
 
-Current validator limits: 1,000 main clips, 200 titles, 32 overlays, 8 independent
-audio items; at most 8 simultaneous overlay/text items combined, including at most
+Current validator limits include 1,000 main clips, 200 titles, 64 overlays (up to
+32 videos) and 8 independent audio items. At most 8 overlay/text items can appear together, including at most
 3 simultaneous video overlays. Audio's limit is total items, not just overlaps.
 Main trims retain at least 50,000 microseconds. FPS is 12–60 in the model (the UI
 offers 24/25/30/50/60). Resolved dimensions must be even and 2–16,384, which is a

@@ -1,6 +1,6 @@
 # Build and install CutAgent
 
-The latest delivery is `dist/CutAgent-0.32.1.apk`, with faster preview seeking from the timeline and playback slider.
+The latest delivery is `dist/CutAgent-0.43.0.apk`, with live trim preview and millisecond cut readouts.
 An API key is runtime configuration, not an Android build input.
 
 ## 1. Add keys privately
@@ -49,7 +49,7 @@ After key setup, run tests, debug/release lint and build one optimized release A
 ```
 
 The script uses Android Studio's installed JBR and SDK configuration. Initial
-dependency downloads need internet. Output is `dist/CutAgent-0.32.1.apk` (version
+dependency downloads need internet. Output is `dist/CutAgent-0.43.0.apk` (version
 read from `app/build.gradle.kts`). The script verifies its SHA-256 against the build
 output, then removes older delivery APKs. Failed checks/build/copy leave the previous
 delivery intact. The default does not build a debug APK. Gradle still creates its

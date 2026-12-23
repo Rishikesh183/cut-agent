@@ -24,6 +24,37 @@ import org.robolectric.annotation.GraphicsMode
 class CaptionWordRenderTest {
     @Before fun prepareBundledFont() {FontBook.prepare(RuntimeEnvironment.getApplication())}
     private val output=Output(720,1280)
+    @Test fun speechFramesAreStableAfterSeeking() {
+        val sheet=Bitmap.createBitmap(1440,1080,Bitmap.Config.ARGB_8888)
+        val canvas=Canvas(sheet)
+        canvas.drawColor(Color.rgb(39,54,67))
+        val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=30f}
+        CaptionWords.animated.forEachIndexed {i,pattern ->
+            val cue=CaptionCue(0,SECOND,"After 52",listOf(0L,500_000L))
+            val title=Captioning.titles(listOf(cue),pattern,capitalize=pattern!="paper_mark").single()
+            val overlay=TimedTitle(title,output,null)
+            val early=pixels(overlay.getBitmap(200_000L))
+            val late=pixels(overlay.getBitmap(900_000L))
+            if(pattern=="paper_mark") {
+                val red=Color.parseColor(title.wordStyle.highlightColor)
+                assertFalse(early.contains(red))
+                assertTrue(late.contains(red))
+            }
+            assertFalse(pattern,early.contentEquals(late))
+            assertArrayEquals(pattern,early,pixels(overlay.getBitmap(200_000L)))
+            if(pattern!="paper_mark") assertFalse(pattern,late.contentEquals(pixels(overlay.getBitmap(535_000L))))
+            canvas.drawText(Captioning.preset(pattern).label,40f,i*270f+44f,label)
+            listOf(200_000L,900_000L).forEachIndexed {j,time ->
+                val bitmap=overlay.getBitmap(time)
+                canvas.drawBitmap(bitmap,720f*j+(720-bitmap.width)/2f,i*270f+145f-bitmap.height/2f,null)
+            }
+            overlay.release()
+        }
+        val file=java.io.File("build/reports/speech-motion.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use {sheet.compress(Bitmap.CompressFormat.PNG,100,it)}
+        sheet.recycle()
+    }
     private fun pixels(bitmap: Bitmap)=IntArray(bitmap.width*bitmap.height).also {bitmap.getPixels(it,0,bitmap.width,0,0,bitmap.width,bitmap.height)}
     @Test fun `bundled Poppins styles render into a review sheet`() {
         val examples=listOf("Alternating white / gold" to "alternating","Word spotlight: first word" to "spotlight","Word spotlight: next word" to "spotlight")
@@ -47,10 +78,10 @@ class CaptionWordRenderTest {
         val canvas=Canvas(sheet);canvas.drawColor(Color.rgb(64,86,72))
         val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.WHITE;textSize=24f}
         presets.forEachIndexed {index,preset ->
-            val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"Today it was great game")),preset.id,capitalize=preset.capitalize).single()
+            val title=Captioning.titles(listOf(CaptionCue(0,3*SECOND,"Today it was great game")),preset.id,capitalize=preset.capitalize).first()
             Validator.validate(Project(clips=listOf(Clip(outUs=3*SECOND,background=Background())),titles=listOf(title)),emptyMap())
             canvas.drawText("${preset.label} · ${preset.font} · ${preset.wordStyle.pattern}",24f,50f+index*row,label)
-            listOf(1,4).forEachIndexed {column,active ->
+            listOf(0,CaptionWords.words(title.text).lastIndex).forEachIndexed {column,active ->
                 val bitmap=TitleRaster.bitmap(title,output,activeWord=active)
                 val bounds=TitleRaster.box(title,CanvasDimensions(720,1280),720f,1280f)
                 assertEquals(bitmap.width.toFloat(),bounds.width,0f);assertEquals(bitmap.height.toFloat(),bounds.height,0f)

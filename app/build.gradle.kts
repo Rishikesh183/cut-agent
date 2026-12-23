@@ -12,8 +12,8 @@ android {
         applicationId = "com.cutagent.editor"
         minSdk = 29
         targetSdk = 37
-        versionCode = 42
-        versionName = "0.35.0"
+        versionCode = 59
+        versionName = "0.49.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

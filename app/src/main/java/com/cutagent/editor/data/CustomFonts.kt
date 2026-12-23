@@ -48,7 +48,6 @@ object CustomFonts {
                 }
             }
             validate(pending)
-            Typeface.createFromFile(pending) // Validate with Android's font loader before publication.
             val id="custom_"+digest.digest().joinToString("") {"%02x".format(it)}
             list(context).firstOrNull {it.id==id}?.let {return@withLock it}
             val font=EditorFont(id,label)
@@ -57,6 +56,8 @@ object CustomFonts {
             require(pending.renameTo(target)) {"Could not store the font"}
             val metadata=File(dir,"$id.json.pending")
             try {
+                // The native loader can keep the file mapped. Open its final path before publishing the metadata.
+                Typeface.createFromFile(target)
                 metadata.writeText(projectJson.encodeToString(EditorFont.serializer(),font))
                 require(metadata.renameTo(File(dir,"$id.json"))) {"Could not store the font details"}
             } catch(e: Throwable) {metadata.delete();target.delete();throw e}

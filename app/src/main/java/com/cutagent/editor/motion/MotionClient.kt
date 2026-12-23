@@ -3,11 +3,10 @@ package com.cutagent.editor.motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -94,7 +93,7 @@ class MotionClient(config: MotionConfig) {
 
     suspend fun health(): String=call("GET","/health")
 
-    suspend fun create(video: File,videoName: String,srt: ByteArray,script: String,ratios: List<String>,provider: String,tighten: Boolean=false,style: String="",mode: String="talking"): MotionJob=job(multipart("/jobs",listOf(
+    suspend fun create(video: File,videoName: String,srt: ByteArray,script: String,ratios: List<String>,provider: String,tighten: Boolean=false,style: String="",mode: String="talking",pace: String="auto"): MotionJob=job(multipart("/jobs",listOf(
         Part("video",videoName,"video/mp4",file=video),
         Part("captions","captions.srt","application/x-subrip",bytes=srt),
         Part("script",bytes=script.toByteArray()),
@@ -103,13 +102,18 @@ class MotionClient(config: MotionConfig) {
         Part("provider",bytes=provider.toByteArray()),
         Part("tighten",bytes=tighten.toString().toByteArray()),
         Part("style",bytes=style.toByteArray()),
+        Part("pace",bytes=pace.toByteArray()),
         Part("mode",bytes=mode.toByteArray()),
     )))
 
     suspend fun get(id: String): MotionJob=job(call("GET","/jobs/${enc(id)}"))
 
-    suspend fun replan(id: String,notes: String,provider: String,remember: Boolean=false,style: String?=null): MotionJob=job(call("POST","/jobs/${enc(id)}/plan","application/json",{
-        it.write(buildJsonObject {put("notes",notes);put("provider",provider);put("remember",remember);if(style!=null) put("style",style)}.toString().toByteArray())
+    suspend fun replan(id: String,notes: String,provider: String,remember: Boolean=false,style: String?=null,pace: String?=null): MotionJob=job(call("POST","/jobs/${enc(id)}/plan","application/json",{
+        it.write(buildJsonObject {
+            put("notes",notes);put("provider",provider);put("remember",remember)
+            if(style!=null) put("style",style)
+            if(pace!=null) put("pace",pace)
+        }.toString().toByteArray())
     }))
 
     /** The PC looks at the rendered edit and the photos; with [fix] it also revises + re-renders once. */
@@ -117,7 +121,7 @@ class MotionClient(config: MotionConfig) {
         it.write(buildJsonObject {put("fix",fix)}.toString().toByteArray())
     }))
 
-    suspend fun styles(): List<String> =motionJson.decodeFromString(ListSerializer(String.serializer()),call("GET","/styles"))
+    suspend fun styles()=StyleCatalog.parse(call("GET","/styles?details=true"))
 
     suspend fun patchScene(id: String,sceneId: String,patch: JsonObject): MotionJob=
         // HttpURLConnection has no PATCH; the server accepts POST on the same route.
@@ -126,7 +130,10 @@ class MotionClient(config: MotionConfig) {
     suspend fun uploadPhoto(id: String,slot: String,name: String,mime: String,open: ()->InputStream): MotionJob=
         job(multipart("/jobs/${enc(id)}/assets/${enc(slot)}",listOf(Part("photo",name,mime,stream=open)),120_000))
 
-    suspend fun render(id: String): MotionJob=job(call("POST","/jobs/${enc(id)}/render"))
+    suspend fun render(id: String,visualReview: Boolean?=null): MotionJob {
+        val option=visualReview?.let {"?visual_review=$it"}.orEmpty()
+        return job(call("POST","/jobs/${enc(id)}/render$option"))
+    }
 
     /** (Re)writes the YouTube/Instagram title, description and keywords on the PC; poll the job for the result. */
     suspend fun writeSeo(id: String,notes: String): MotionJob=job(call("POST","/jobs/${enc(id)}/seo","application/json",{
@@ -135,6 +142,49 @@ class MotionClient(config: MotionConfig) {
 
     /** The upload copy as one plain-text file, every field under its heading. */
     suspend fun seoText(id: String): String=call("GET","/jobs/${enc(id)}/seo.txt")
+
+    suspend fun planPhoto(story: String,fresh: Boolean=false,previews: List<ByteArray> =emptyList()): com.cutagent.editor.photo.PostContent=
+        com.cutagent.editor.photo.photoJson.decodeFromString(com.cutagent.editor.photo.PostContent.serializer(),
+            multipart("/photo/plan",buildList {
+                add(Part("story",bytes=story.toByteArray()))
+                add(Part("fresh",bytes=fresh.toString().toByteArray()))
+                previews.forEachIndexed {i,bytes ->add(Part("previews","preview-$i.jpg","image/jpeg",bytes=bytes))}
+            },180_000))
+
+    suspend fun proof(spec: PressDesign,jobId: String?,picture: ByteArray?): ByteArray=withContext(Dispatchers.IO) {
+        val body=multipart("/press/render",buildList {
+            add(Part("design",bytes=spec.encode().toByteArray()))
+            if(jobId!=null) add(Part("job_id",bytes=jobId.toByteArray()))
+            if(picture!=null) {
+                val png=picture.firstOrNull()==0x89.toByte()
+                add(Part("photo",if(png) "photo.png" else "photo.jpg",if(png) "image/png" else "image/jpeg",bytes=picture))
+            }
+        },60_000)
+        val encoded=(motionJson.parseToJsonElement(body) as JsonObject).getValue("jpeg").jsonPrimitive.content
+        java.util.Base64.getDecoder().decode(encoded)
+    }
+
+    suspend fun thumbnail(id: String,ratio: String): ByteArray=withContext(Dispatchers.IO) {
+        val orient=if(ratio=="9:16") "portrait" else "landscape"
+        val c=URL("$base/jobs/${enc(id)}/thumbnail/$orient").openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout=20_000;c.readTimeout=45_000;c.instanceFollowRedirects=false;c.useCaches=false
+            c.setRequestProperty("Authorization","Bearer $token")
+            val code=c.responseCode
+            if(code !in 200..299) throw MotionHttpException(code,c.errorStream?.use {detail(readLimited(it))}.orEmpty())
+            c.inputStream.use {input ->
+                val out=ByteArrayOutputStream()
+                val buffer=ByteArray(8192)
+                while(true) {
+                    val n=input.read(buffer)
+                    if(n<0) break
+                    require(out.size()+n<=6*1024*1024) {"Thumbnail is too large."}
+                    out.write(buffer,0,n)
+                }
+                out.toByteArray()
+            }
+        } finally {c.disconnect()}
+    }
 
     /** Streams the CutAgent bundle zip for one orientation ("portrait"/"landscape") into [dest]. */
     suspend fun download(id: String,orient: String,dest: File)=withContext(Dispatchers.IO) {

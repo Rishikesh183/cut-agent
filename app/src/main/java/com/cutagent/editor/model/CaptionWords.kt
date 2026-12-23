@@ -19,11 +19,13 @@ object CaptionWords {
      * spotlight: box behind the spoken word. karaoke: spoken word recolored and popped larger.
      * progress: spoken words fill with the highlight color. reveal: words appear as spoken, latest popped.
      * focus: spoken word bright, the rest dimmed. */
-    val patterns=listOf("none","alternating","spotlight","karaoke","progress","reveal","focus")
-    private val timedPatterns=setOf("spotlight","karaoke","progress","reveal","focus")
+    val animated=setOf("paper_mark","signal_type","punch","soft_rise")
+    val patterns=listOf("none","alternating","spotlight","karaoke","progress","reveal","focus","gold_focus")+animated
+    private val timedPatterns=setOf("spotlight","karaoke","progress","reveal","focus","gold_focus")+animated
     fun timed(pattern: String)=pattern in timedPatterns
     /** Patterns that draw the spoken word larger than its laid-out size. */
-    fun pops(style: CaptionWordStyle)=style.pattern in listOf("karaoke","reveal") && style.emphasisScale>1f
+    fun pops(style: CaptionWordStyle)=style.pattern in listOf("punch","soft_rise") ||
+        (style.pattern in listOf("karaoke","reveal") && style.emphasisScale>1f)
     const val DIM_ALPHA=.42f
 
     private val token=Regex("\\S+")
@@ -36,7 +38,7 @@ object CaptionWords {
         if(!timed(title.wordStyle.pattern) || words.isEmpty() || timeUs<title.startUs || timeUs>=title.endUs) return -1
         if(title.wordStartsUs.size==words.size) {
             val local=timeUs-title.startUs
-            var index=0
+            var index=if(title.wordStyle.pattern in animated) -1 else 0
             title.wordStartsUs.forEachIndexed {i,start ->if(start<=local) index=i}
             return index
         }
@@ -45,13 +47,55 @@ object CaptionWords {
         words.forEachIndexed {index,word ->end+=word.weight;if(position<end) return index}
         return words.lastIndex
     }
+    /** Prefer a figure, then length, then the last equally long word. */
+    fun mark(text: String,words: List<CaptionWord> = words(text)): Int =
+        words.indices.maxWithOrNull(compareBy<Int> {i ->text.substring(words[i].start,words[i].end).any(Char::isDigit)}
+            .thenBy {words[it].weight}.thenBy {it}) ?: -1
+
+    data class Frame(val visible: Int,val phase: Int=6)
+    /** Absolute cue clock for both playback and random access. Six steps cap bitmap churn on mobile. */
+    fun frame(title: Title,us: Long,words: List<CaptionWord>,active: Int,ends: IntArray): Frame {
+        val pattern=title.wordStyle.pattern
+        if(pattern !in animated) return Frame(title.text.length)
+        val word=words.getOrNull(active) ?:return Frame(0)
+        if(pattern=="paper_mark") return Frame(word.end)
+        val duration=title.endUs-title.startUs
+        val timed=title.wordStartsUs.size==words.size
+        val total=words.sumOf {it.weight}
+        fun at(i: Int)=when {
+            i==words.size ->duration
+            timed ->title.wordStartsUs[i]
+            else ->duration*words.take(i).sumOf {it.weight}/total
+        }
+        val start=at(active)
+        val interval=(at(active+1)-start).coerceAtLeast(1L)
+        val elapsed=(us-title.startUs-start).coerceAtLeast(0L)
+        if(pattern=="signal_type") {
+            val first=ends.indexOfFirst {it>word.start}
+            val last=ends.indexOfLast {it<=word.end}
+            if(first<0 || last<first) return Frame(word.end)
+            return Frame(ends[first+((last-first+1)*elapsed/interval).toInt().coerceIn(0,last-first)])
+        }
+        val span=minOf(interval,if(pattern=="punch") 150_000L else 200_000L)
+        return Frame(word.end,(elapsed*6/span).toInt().coerceIn(0,6))
+    }
     /** Look of word [index] while word [active] is spoken; null color keeps the title color. */
-    fun look(style: CaptionWordStyle,index: Int,active: Int): WordLook=when(style.pattern) {
+    fun look(style: CaptionWordStyle,index: Int,active: Int,marked: Int=-1): WordLook=when(style.pattern) {
+        "gold_focus" ->when {
+            index>active ->WordLook(alpha=.68f)
+            index==marked ->WordLook(style.highlightColor)
+            else ->WordLook()
+        }
         "alternating" ->if(index%2==1) WordLook(style.secondaryColor,scale=style.emphasisScale) else WordLook()
         "karaoke" ->if(index==active) WordLook(style.highlightColor,scale=style.emphasisScale) else WordLook()
         "progress" ->if(index<=active) WordLook(style.highlightColor) else WordLook()
         "reveal" ->when {index>active ->WordLook(alpha=0f);index==active ->WordLook(style.highlightColor,scale=style.emphasisScale);else ->WordLook()}
         "focus" ->if(index==active) WordLook(style.highlightColor) else WordLook(alpha=DIM_ALPHA)
+        in animated ->when {
+            index>active ->WordLook(alpha=0f)
+            index==active && style.pattern!="paper_mark" ->WordLook(style.highlightColor)
+            else ->WordLook()
+        }
         else ->WordLook()
     }
     fun validate(style: CaptionWordStyle) {

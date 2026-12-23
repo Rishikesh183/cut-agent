@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MotionBundleTest {
+    @Test fun goldFocusResetsOnSeek() {
+        val style=CaptionWordStyle(pattern="gold_focus",highlightColor="#FFDA55")
+        val mark=CaptionWords.mark("Chasing 53 runs")
+        assertEquals(1,mark)
+        assertEquals("#FFDA55",CaptionWords.look(style,1,2,mark).color)
+        assertEquals(WordLook(alpha=.68f),CaptionWords.look(style,1,0,mark))
+        assertEquals(WordLook(),CaptionWords.look(style,0,1,mark))
+    }
+    @Test fun `style picker accepts both PC versions and restores a jobs pace`() {
+        val legacy=StyleCatalog.parse("""["half-screen","custom","match-desk","long-read"]""")
+        assertEquals(listOf("half-screen","custom"),legacy.styles)
+        assertTrue(legacy.paces.isEmpty())
+        val current=StyleCatalog.parse("""{"styles":["match-desk"],"paces":["auto","quick"],"future":true}""")
+        assertEquals(listOf("auto","quick"),current.paces)
+        val job=motionJson.decodeFromString(MotionJob.serializer(),"""{"id":"1","status":"planned","style":"match-desk","pace":"quick"}""")
+        assertTrue(job.style in current.styles && job.pace in current.paces)
+        assertEquals("auto",motionJson.decodeFromString(MotionJob.serializer(),"""{"id":"2","status":"uploaded"}""").pace)
+    }
+
     private val video=Source(id="rec",path="unused",name="rec.mp4",mime="video/mp4",durationUs=60*SECOND,hasAudio=true)
     private val photo=Source(id="pic",path="unused",name="p.png",mime="image/png",durationUs=5*SECOND)
 

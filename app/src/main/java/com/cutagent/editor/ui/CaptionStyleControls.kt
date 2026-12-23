@@ -41,8 +41,10 @@ private fun hex(value: String)=Color(android.graphics.Color.parseColor(value))
             RoundedCornerShape(6.dp)).padding(horizontal=6.dp,vertical=2.dp) else Modifier),
         horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
         words.forEachIndexed {index,word ->
-            val look=if(style.pattern=="spotlight") null else CaptionWords.look(style,index,active)
-            val box=style.pattern=="spotlight" && index==active
+            val look=if(style.pattern=="spotlight") null else CaptionWords.look(style,index,active,
+                if(style.pattern=="gold_focus") CaptionWords.mark(words.joinToString(" ")) else -1)
+            val box=(style.pattern=="spotlight" && index==active) ||
+                (style.pattern=="paper_mark" && index==CaptionWords.mark(words.joinToString(" ")) && index<=active)
             Text(if(capitalize) word.uppercase(java.util.Locale.ROOT) else word,
                 style=ComposeTextStyle(color=hex(look?.color ?: color),fontFamily=family,fontWeight=if(bold) FontWeight.Bold else FontWeight.Normal,
                     fontSize=fontSize.sp,shadow=shadow),
@@ -78,11 +80,12 @@ private fun hex(value: String)=Color(android.graphics.Color.parseColor(value))
     var role by remember(style.pattern) {mutableStateOf("Text")}
     var expanded by remember(style.pattern) {mutableStateOf(false)}
     val alternating=style.pattern=="alternating"
-    val spotlight=style.pattern=="spotlight"
+    val spotlight=style.pattern in listOf("spotlight","paper_mark")
     val highlighted=CaptionWords.timed(style.pattern)
     Box(Modifier.fillMaxWidth().padding(vertical=10.dp).background(Color(0xFF2A3140),RoundedCornerShape(12.dp)).padding(vertical=14.dp),
         contentAlignment=Alignment.Center) {
-        CaptionSample(listOf("Today","it","was","great"),font,bold,color,style,decoration,active=1,fontSize=18f,capitalize=capitalize)
+        CaptionSample(if(style.pattern in CaptionWords.animated) listOf("After","52","runs") else listOf("Today","it","was","great"),
+            font,bold,color,style,decoration,active=1,fontSize=18f,capitalize=capitalize)
     }
     Choice("Word pattern",CaptionWords.patterns,style.pattern,{onStyle(style.copy(pattern=it))})
     Text(when(style.pattern) {
@@ -92,6 +95,11 @@ private fun hex(value: String)=Color(android.graphics.Color.parseColor(value))
         "progress" ->"Words fill with the highlight color as they are spoken, like karaoke lyrics."
         "reveal" ->"Words appear one at a time as they are spoken; the newest word is highlighted."
         "focus" ->"The spoken word is bright; the rest of the caption is dimmed."
+        "gold_focus" ->"Upcoming words are dimmed. A number or the longest word stays highlighted once spoken."
+        "paper_mark" ->"Words build in sequence. A strip stays under a number or the longest word."
+        "signal_type" ->"Letters type in during each spoken word. The current word is amber by default."
+        "punch" ->"Each word bounces into place in 150 ms."
+        "soft_rise" ->"Words rise and fade in over 200 ms."
         else ->"One text color for the whole caption."
     },color=Muted,fontSize=11.sp)
     if(highlighted) Text("The highlight follows the voice when captions were generated with speech sync; otherwise it is estimated.",color=Muted,fontSize=11.sp)

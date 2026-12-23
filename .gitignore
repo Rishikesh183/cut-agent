@@ -8,3 +8,6 @@ local.properties
 **/__pycache__/
 *.pyc
 caption-api.local.env
+/test/
+*.apk
+*.mp4

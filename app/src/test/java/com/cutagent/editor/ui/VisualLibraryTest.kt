@@ -80,7 +80,8 @@ class VisualLibraryTest {
             val file=File(context.cacheDir,"My Brand.ttf")
             context.assets.open("fonts/Poppins-Regular.ttf").use {input ->file.outputStream().use {input.copyTo(it)}}
             compose.runOnIdle {vm.importFont(Uri.fromFile(file)) {}}
-            settle {vm.importedFonts.isNotEmpty() && !vm.busy}
+            settle {(vm.importedFonts.isNotEmpty() || vm.error!=null) && !vm.busy}
+            assertNull(vm.error)
             compose.setContent {MaterialTheme {EditorToolPanel(vm,"Style",700.dp,onTab={},onClose={})}}
             compose.onNodeWithText("+ Add custom font · TTF / OTF").performScrollTo().assertIsEnabled()
             compose.onNodeWithText("My Brand").performScrollTo().performClick()

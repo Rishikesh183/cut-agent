@@ -40,7 +40,19 @@ internal class TimedPhoto(private val layer: ImageLayer,private val source: Sour
     private var decoded: Bitmap?=null
     @Volatile private var baked: Baked?=null
     private val transparent=OverlayPlaceholder()
-    private fun visual()=draft?.invoke()?.image?.takeIf {it.id==layer.id} ?: live?.invoke()?.images?.firstOrNull {it.id==layer.id} ?: layer
+    private var snapshot: List<ImageLayer>? = null
+    private var currentLayer = layer
+    private fun visual(): ImageLayer {
+        draft?.invoke()?.image?.takeIf {it.id==layer.id}?.let {return it}
+        val images=live?.invoke()?.images ?: return layer
+        // Every lane warms all of its images for every frame. Look up each layer
+        // once per immutable project revision, including after an undo or trim.
+        if(images!==snapshot) {
+            currentLayer=images.firstOrNull {it.id==layer.id} ?: layer
+            snapshot=images
+        }
+        return currentLayer
+    }
     private fun lookOf(value: ImageLayer)=Look(value.crop,value.mask,value.effects,value.frame,value.width)
     fun covers(presentationTimeUs: Long)=visual().let {presentationTimeUs in it.startUs until it.endUs}
     /** Bakes ahead of the layer's first frame: decoding and baking on the GL thread would hold up the picture. */
@@ -51,7 +63,7 @@ internal class TimedPhoto(private val layer: ImageLayer,private val source: Sour
             in value.startUs-PRELOAD_US until value.startUs ->if(baked==null && loading==null) {
                 val look=lookOf(value);loading=decoder.submit<Baked> {bake(look)}
             }
-            else ->releasePixels()
+            else ->if(loading!=null || baked!=null || decoded!=null) releasePixels()
         }
     }
     override fun getBitmap(presentationTimeUs: Long): Bitmap {

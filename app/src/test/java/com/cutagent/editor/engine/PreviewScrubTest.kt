@@ -10,6 +10,24 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PreviewScrubTest {
     @Test
+    fun `trim starts immediately and reversals and cancel cannot replay stale frames`() = runTest {
+        val positions = mutableListOf<Long>()
+        val scrub = PreviewScrub(this, {}, { positions.add(it) })
+        val handle = Any()
+        scrub.move(handle, 3000, trimming = true)
+        assertEquals(listOf(3000L), positions)
+        scrub.move(handle, 3100, trimming = true)
+        scrub.move(handle, 2800, trimming = true)
+        advanceTimeBy(34)
+        assertEquals(listOf(3000L, 2800L), positions)
+        scrub.move(handle, 3500, trimming = true)
+        scrub.interrupt()
+        advanceTimeBy(100)
+        assertEquals(listOf(3000L, 2800L), positions)
+        assertFalse(scrub.active)
+    }
+
+    @Test
     fun `rapid forward and backward moves skip stale positions and land immediately on release`() = runTest {
         val calls = mutableListOf<String>()
         val scrub = PreviewScrub(this, { calls += "mode:$it" }, { calls += "seek:$it" })

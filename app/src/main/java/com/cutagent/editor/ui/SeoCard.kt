@@ -33,13 +33,18 @@ fun SeoCard(job: MotionJob,motion: MotionController,idle: Boolean,name: String) 
         when {
             job.seoWriting -> Row(verticalAlignment=Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp))
-                Text("Writing titles, descriptions and keywords…",color=Muted,fontSize=13.sp)
+                Text("Writing upload copy and designing the thumbnail…",color=Muted,fontSize=13.sp)
             }
             seo==null -> {
                 if(job.seoError.isNotBlank()) Text("Could not write it: ${job.seoError.takeLast(160)}",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-                Button(onClick={motion.writeSeo()},enabled=idle,modifier=Modifier.fillMaxWidth()) {Text("Write title & description")}
+                Button(onClick={motion.writeSeo()},enabled=idle,modifier=Modifier.fillMaxWidth()) {Text("Create upload copy & thumbnail")}
             }
             else -> {
+                seo.thumbnail?.let { ThumbnailCard(job.id,it,motion.config) }
+                if(seo.thumbnail==null && seo.thumbnailError.isBlank()) {
+                    Text("Rewrite the upload copy on the updated PC server to add a thumbnail.",color=Muted,fontSize=13.sp)
+                }
+                if(seo.thumbnailError.isNotBlank()) Text(seo.thumbnailError,color=MaterialTheme.colorScheme.error)
                 Text("YouTube",fontWeight=FontWeight.SemiBold,color=Lime)
                 CopyField("Title",seo.youtube.title)
                 seo.youtube.altTitles.forEachIndexed {i,t -> CopyField("Other title ${i+1}",t)}

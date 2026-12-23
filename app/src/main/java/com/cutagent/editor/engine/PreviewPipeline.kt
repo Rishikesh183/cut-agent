@@ -2,6 +2,7 @@
 package com.cutagent.editor.engine
 
 import android.content.Context
+import com.cutagent.editor.model.Project
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -13,6 +14,11 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.image.BitmapFactoryImageDecoder
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.CompositionPlayer
+
+// Several motion clips plus dense titles are expensive to seek on midrange phones.
+internal fun initialPreviewEdge(project: Project): Int =
+    if (project.images.size >= 16 || project.titles.size >= 60 &&
+        (project.clips.size >= 4 || project.images.size >= 4)) 960 else 1280
 
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class,androidx.media3.common.util.ExperimentalApi::class])
 object PreviewPipeline {

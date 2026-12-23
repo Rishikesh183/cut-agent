@@ -39,6 +39,62 @@ class VideoToolsTest {
                 effects=Grade(flipX=true),mask=Mask("circle"))),titles=listOf(Title(text="Caption",endUs=SECOND))))}
         compose.runOnIdle {vm.open(vm.row!!.id)};settle {!vm.busy && vm.project.clips.firstOrNull()?.id=="clip"}
     }
+    @Test fun `trim updates while finger stays down and cancel preserves selection clock and history`() {
+        val models=ViewModelStore();val vm=EditorViewModel(RuntimeEnvironment.getApplication());models.put("vm",vm)
+        try {
+            setup(vm)
+            val original=vm.project
+            val cursor=vm.row!!.cursor
+            compose.runOnIdle {vm.seek(SECOND)}
+            compose.setContent {MaterialTheme {Box(Modifier.width(360.dp).height(360.dp)) {TimelinePanel(vm)}}}
+            val timeline=compose.onNodeWithContentDescription("Layer timeline")
+            timeline.performTouchInput {
+                down(Offset(width/2f-72.dp.toPx(),56.dp.toPx()))
+                advanceEventTime(650)
+                moveBy(Offset(72.dp.toPx(),0f))
+            }
+            compose.runOnIdle {
+                assertEquals(SECOND,vm.trimFrame?.sourceUs)
+                assertEquals(original,vm.project)
+                assertEquals(cursor,vm.row!!.cursor)
+            }
+            timeline.performTouchInput {moveBy(Offset(-36.dp.toPx(),0f))}
+            compose.runOnIdle {
+                assertEquals(500_000L,vm.trimFrame?.sourceUs)
+                assertEquals(SECOND,vm.playhead.longValue)
+            }
+            timeline.performTouchInput {cancel()}
+            compose.runOnIdle {
+                assertNull(vm.trimFrame)
+                assertEquals(original,vm.project)
+                assertEquals(cursor,vm.row!!.cursor)
+                assertEquals(SECOND,vm.playhead.longValue)
+                vm.seek(4*SECOND)
+            }
+            timeline.performTouchInput {
+                down(Offset(width/2f+72.dp.toPx(),56.dp.toPx()))
+                moveBy(Offset(36.dp.toPx(),0f))
+            }
+            compose.runOnIdle {
+                assertTrue(vm.trimFrame!!.outside)
+                assertEquals(5_500_000L,vm.trimFrame!!.boundaryUs)
+                assertEquals(cursor,vm.row!!.cursor)
+            }
+            timeline.performTouchInput {moveBy(Offset(-72.dp.toPx(),0f))}
+            compose.runOnIdle {
+                assertFalse(vm.trimFrame!!.outside)
+                assertEquals(4_500_000L-33_333,vm.trimFrame!!.timelineUs)
+            }
+            timeline.performTouchInput {up()}
+            settle {!vm.busy && vm.project.durationUs==4_500_000L}
+            compose.runOnIdle {
+                assertNull(vm.trimFrame)
+                assertEquals(cursor+1,vm.row!!.cursor)
+                assertEquals(4_500_000L-33_333,vm.playhead.longValue)
+                assertNull(vm.error)
+            }
+        } finally {compose.runOnIdle {models.clear()}}
+    }
     @Test fun `filters effects and opacity save without closing or replacing mirror and mask settings`() {
         val models=ViewModelStore();val vm=EditorViewModel(RuntimeEnvironment.getApplication());models.put("vm",vm)
         var tool by mutableStateOf("Filters")
@@ -70,14 +126,14 @@ class VideoToolsTest {
             compose.setContent {MaterialTheme {Box(Modifier.width(360.dp).height(700.dp)) {TimelinePanel(vm)}}}
             val timeline=compose.onNodeWithContentDescription("Layer timeline")
             timeline.performTouchInput {
-                down(Offset(width/2f,90.dp.toPx()));advanceEventTime(650)
+                down(Offset(width/2f,56.dp.toPx()));advanceEventTime(650)
                 moveBy(Offset(0f,52.dp.toPx()),delayMillis=100);up()
             }
             settle {!vm.busy && vm.project.images.any {it.id=="clip"}}
             compose.runOnIdle {assertEquals(original.durationUs,vm.project.durationUs);assertEquals(original.titles,vm.project.titles);assertNotNull(vm.project.clips.single().background)}
             timeline.performTouchInput {
-                down(Offset(width/2f,183.dp.toPx()));advanceEventTime(650)
-                moveBy(Offset(0f,-93.dp.toPx()),delayMillis=100);up()
+                down(Offset(width/2f,107.dp.toPx()));advanceEventTime(650)
+                moveBy(Offset(0f,-51.dp.toPx()),delayMillis=100);up()
             }
             settle {!vm.busy && vm.project.images.isEmpty() && vm.project.clips.any {it.id=="clip"}}
             compose.runOnIdle {assertEquals(original.titles,vm.project.titles);assertEquals(5*SECOND,vm.project.durationUs);assertNull(vm.error);vm.history(-1)}

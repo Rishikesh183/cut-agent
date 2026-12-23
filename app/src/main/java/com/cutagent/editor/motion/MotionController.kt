@@ -22,6 +22,13 @@ import java.io.File
 class MotionController(private val context: Context,private val scope: CoroutineScope,private val projectId: String) {
     private val configStore=MotionConfigStore(context)
     private val prefs=context.getSharedPreferences("motion-jobs",Context.MODE_PRIVATE)
+    var watermarkEnabled by mutableStateOf(prefs.getBoolean("wm-enabled-$projectId",true));private set
+    var watermarkText by mutableStateOf(prefs.getString("wm-text-$projectId","CRICMAWA") ?: "CRICMAWA");private set
+    fun changeWatermark(enabled: Boolean,text: String) {
+        watermarkEnabled=enabled
+        watermarkText=text.take(24)
+        prefs.edit().putBoolean("wm-enabled-$projectId",enabled).putString("wm-text-$projectId",watermarkText).apply()
+    }
     var config by mutableStateOf(MotionConfig());private set
     var loaded by mutableStateOf(false);private set
     var job by mutableStateOf<MotionJob?>(null);private set
@@ -32,9 +39,11 @@ class MotionController(private val context: Context,private val scope: Coroutine
     /** Which subscription plans the next job: switch to the other one when a session limit is hit. */
     var planner by mutableStateOf(prefs.getString("planner","claude") ?: "claude");private set
     fun choosePlanner(id: String) {planner=id;prefs.edit().putString("planner",id).apply()}
-    /** Editing styles saved on the PC (planner/styles); "" is the house style. */
-    var styles by mutableStateOf(emptyList<String>());private set
-    var style by mutableStateOf(prefs.getString("style","") ?: "");private set
+    /** Talking video compositions. An empty id means Auto. */
+    var catalog by mutableStateOf(StyleCatalog());private set
+    var pace by mutableStateOf("auto");private set
+    fun choosePace(id: String) {if(id in catalog.paces) pace=id}
+    var style by mutableStateOf(prefs.getString("style","")?.takeIf {it in TalkingStyles}.orEmpty());private set
     fun chooseStyle(id: String) {style=id;prefs.edit().putString("style",id).apply()}
     private var poller: Job?=null
 
@@ -42,11 +51,21 @@ class MotionController(private val context: Context,private val scope: Coroutine
         scope.launch {
             config=runCatching {configStore.load()}.getOrElse {error=it.message;MotionConfig()}
             loaded=true
-            if(config.configured) styles=runCatching {client().styles()}.getOrDefault(emptyList())
+            if(config.configured) loadCatalog()
         }
     }
 
     private fun client()=MotionClient(config)
+
+    private suspend fun loadCatalog() {
+        val server=config
+        val result=runCatching {MotionClient(server).styles()}
+        if(server!=config) return
+        catalog=result.getOrDefault(StyleCatalog())
+        if(job==null && style !in catalog.styles) style=""
+        if(job==null && pace !in catalog.paces) pace="auto"
+        if(result.isFailure) error="Couldn’t load editing styles. Check your PC connection and reopen AI graphics."
+    }
 
     private fun run(label: String,block: suspend ()->Unit) {
         if(working!=null) return
@@ -58,6 +77,10 @@ class MotionController(private val context: Context,private val scope: Coroutine
     }
 
     private fun show(updated: MotionJob) {
+        if(job?.id!=updated.id && !updated.voice) {
+            style=updated.style
+            pace=updated.pace
+        }
         job=updated
         prefs.edit().putString(projectId,updated.id).apply()
         if(updated.busy || updated.seoWriting) poll()
@@ -79,12 +102,15 @@ class MotionController(private val context: Context,private val scope: Coroutine
     fun saveConfig(url: String,token: String,onSaved: ()->Unit) =run("Checking server…") {
         val candidate=MotionConfig(MotionConfig.base(url),token.trim())
         MotionClient(candidate).health()
-        configStore.save(candidate);config=candidate;onSaved()
+        configStore.save(candidate);config=candidate;loadCatalog();onSaved()
     }
 
     fun resume()=run("Loading job…") {show(client().get(requireNotNull(lastJobId)))}
 
-    fun forget() {prefs.edit().remove(projectId).apply();poller?.cancel();job=null}
+    fun forget() {
+        prefs.edit().remove(projectId).apply();poller?.cancel();job=null;pace="auto"
+        if(style !in TalkingStyles) style=""
+    }
 
     fun send(project: Project,sources: Map<String,Source>,script: String,ratios: List<String>,tighten: Boolean=false,
              look: String?=null)=run("Uploading…") {
@@ -95,12 +121,13 @@ class MotionController(private val context: Context,private val scope: Coroutine
         val named=if(upload.voice && name.substringAfterLast('.',"").length !in 2..4) "$name.m4a" else name
         // A voice video's "style" is its look (explainer or photo story), chosen on the voice screen.
         show(client().create(File(upload.video.path),named,upload.srt,script,ratios,planner,tighten,
-            if(upload.voice) look.orEmpty() else style,if(upload.voice) "voice" else "talking"))
+            if(upload.voice) look.orEmpty() else style,if(upload.voice) "voice" else "talking",if(upload.voice) "auto" else pace))
     }
 
     fun replan(notes: String,remember: Boolean=false)=run("Asking ${plannerName(planner)} to update the plan…") {
         val current=requireNotNull(job)
-        show(client().replan(current.id,notes,planner,remember,if(current.voice) current.style else style))
+        show(client().replan(current.id,notes,planner,remember,if(current.voice) current.style else style,
+            pace.takeIf {!current.voice && it in catalog.paces}))
     }
 
     fun review(fix: Boolean)=run("Asking the PC to review the edit…") {show(client().review(requireNotNull(job).id,fix))}
@@ -116,7 +143,7 @@ class MotionController(private val context: Context,private val scope: Coroutine
         })
     }
 
-    fun render()=run("Starting render…") {show(client().render(requireNotNull(job).id))}
+    fun render(visualReview: Boolean?=null)=run("Starting render…") {show(client().render(requireNotNull(job).id,visualReview))}
 
     fun writeSeo(notes: String="")=run("Asking for a title and description…") {show(client().writeSeo(requireNotNull(job).id,notes))}
 
@@ -138,7 +165,8 @@ class MotionController(private val context: Context,private val scope: Coroutine
             client().download(current.id,orient,zip)
             // Time in the name: re-imports of a job stay distinguishable in the project list.
             val stamp=java.text.SimpleDateFormat("HH:mm",java.util.Locale.ROOT).format(java.util.Date())
-            onImported(MotionBundle.import(context,store,zip,"$name · AI $ratio · $stamp"))
+            val mark=if(watermarkEnabled) watermarkText.trim().ifBlank {"CRICMAWA"} else ""
+            onImported(MotionBundle.import(context,store,zip,"$name · AI $ratio · $stamp",mark))
         } finally {zip.delete()}
     }
 }

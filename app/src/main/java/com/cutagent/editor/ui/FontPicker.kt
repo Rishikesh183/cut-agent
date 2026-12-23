@@ -20,8 +20,15 @@ import com.cutagent.editor.model.TextStyle
 
 @Composable internal fun FontPicker(vm: EditorViewModel,selected: String,bold: Boolean=false,onSelect: (String)->Unit) {
     val select by rememberUpdatedState(onSelect)
+    FontPicker(selected,bold,vm.busy,beforeImport=vm::flushAutoSave,importFont={uri ->vm.importFont(uri) {select(it.id)}},onSelect=onSelect)
+}
+
+/** The shared picker: bundled fonts by category plus the device library ([FontLibrary]), used by both editors. */
+@Composable internal fun FontPicker(selected: String,bold: Boolean,busy: Boolean,beforeImport: ()->Unit={},
+                                    importFont: (android.net.Uri)->Unit,onSelect: (String)->Unit) {
+    val imported=com.cutagent.editor.data.FontLibrary.imported
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri ->
-        if(uri!=null) vm.importFont(uri) {select(it.id)}
+        if(uri!=null) importFont(uri)
     }
     val current=TextStyle.fonts.firstOrNull {it.id==selected}
     var category by remember {mutableStateOf(current?.category ?: "Essentials")}
@@ -29,7 +36,7 @@ import com.cutagent.editor.model.TextStyle
     val fonts=remember(category) {TextStyle.fonts.filter {it.category==category}}
     val row=rememberLazyListState()
     LaunchedEffect(category,selected) {row.scrollToItem(fonts.indexOfFirst {it.id==selected}.coerceAtLeast(0))}
-    Text("Font · "+(current?.name ?: vm.importedFonts.firstOrNull {it.id==selected}?.name ?: "Custom"),color=Muted,fontSize=11.sp)
+    Text("Font · "+(current?.name ?: imported.firstOrNull {it.id==selected}?.name ?: "Custom"),color=Muted,fontSize=11.sp)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         TextStyle.fontCategories.forEach {group ->FilterChip(selected=category==group,onClick={category=group},label={Text(group)})}
     }
@@ -41,15 +48,15 @@ import com.cutagent.editor.model.TextStyle
     }
     if(current!=null) Text(if(current.category=="Telugu") "తెలుగు · ఆట మొదలు" else "Aa · Match day 123",
         fontFamily=FontFamily(FontBook.typeface(current.id,bold)),fontSize=22.sp)
-    OutlinedButton(onClick={vm.flushAutoSave();picker.launch(arrayOf("*/*"))},enabled=!vm.busy) {Text("+ Add custom font · TTF / OTF")}
-    if(vm.importedFonts.isNotEmpty()) {
+    OutlinedButton(onClick={beforeImport();picker.launch(arrayOf("*/*"))},enabled=!busy) {Text("+ Add custom font · TTF / OTF")}
+    if(imported.isNotEmpty()) {
         Text("My fonts · saved on this device",color=Muted,fontSize=11.sp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            vm.importedFonts.forEach {font ->FilterChip(selected=selected==font.id,onClick={onSelect(font.id)},label={
+            imported.forEach {font ->FilterChip(selected=selected==font.id,onClick={onSelect(font.id)},label={
                 Text(font.name,fontFamily=FontFamily(FontBook.typeface(font.id,false)))
             })}
         }
     }
-    if(TextStyle.customFont(selected) && vm.importedFonts.none {it.id==selected}) Text(
+    if(TextStyle.customFont(selected) && imported.none {it.id==selected}) Text(
         "This edit's custom font is missing. Reimport the same file to restore it; Roboto is used until then.",fontSize=11.sp,color=Muted)
 }

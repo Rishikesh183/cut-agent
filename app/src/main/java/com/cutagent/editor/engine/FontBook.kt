@@ -16,7 +16,22 @@ object FontBook {
     fun lineSpacing(id: String): Float=when(id) {"anton" ->.78f;"montserrat","montserrat_black","poppins","archivo_black" ->.9f
         "barlow_condensed" ->.95f;"kanit_italic" ->.85f;"paytone_one" ->.85f;"bungee" ->.9f
         "baloo_tammudu" ->.58f;else ->1f}
-    @Synchronized fun prepare(context: Context) {assets=context.applicationContext.assets;directory=CustomFonts.directory(context);cache.clear()}
+    @Synchronized fun prepare(context: Context) {assets=context.applicationContext.assets;directory=CustomFonts.directory(context);cache.clear();weights.clear()}
+    /** Prepares once; later callers (the photo editor) reuse the shared cache instead of clearing it. */
+    @Synchronized fun ensure(context: Context) {if(assets==null) prepare(context)}
+    private val weights=mutableMapOf<Pair<String,Int>,Typeface>()
+    /** A real weight for variable faces (Inter 600, Montserrat 900); other faces use their bold file from 650. */
+    @Synchronized fun weighted(id: String,weight: Int): Typeface {
+        val font=TextStyle.fonts.firstOrNull {it.id==id}
+        val manager=assets
+        if(font?.asset==null || manager==null || !(font.variableWeight || id=="inter")) return typeface(id,weight>=650)
+        return weights.getOrPut(id to weight) {
+            runCatching {Typeface.Builder(manager,"fonts/"+font.asset).setFontVariationSettings("'wght' $weight").setWeight(weight).build()}
+                .getOrNull() ?: typeface(id,weight>=650)
+        }
+    }
+    /** Drops weighted faces only (photo editor closing); the shared regular/bold cache stays for the video editor. */
+    @Synchronized fun trimWeights() {weights.clear()}
     @Synchronized fun typeface(id: String,bold: Boolean): Typeface=cache.getOrPut(id to bold) {
         if(TextStyle.customFont(id)) {
             val file=directory?.let {File(it,"$id.font")}

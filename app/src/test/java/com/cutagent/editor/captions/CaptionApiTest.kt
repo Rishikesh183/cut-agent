@@ -127,6 +127,23 @@ class CaptionApiTest {
         val result=runCatching {jobs.generate(Project(clips=listOf(Clip(sourceId="s",outUs=SECOND))),mapOf("s" to source),"main",CaptionConfig(groqKey="g",geminiKey="m",openAiKey="o",geminiBackup=false)) {}}
         assertEquals(1,calls);assertTrue(result.exceptionOrNull() is CaptionHttpException)
     }
+    @Test fun `odd Whisper segments are dropped without losing the good captions`() {
+        val body="""{"segments":[
+            {"start":0.0,"end":2.0,"text":" Good first line ","no_speech_prob":0.01,"avg_logprob":-0.2,"compression_ratio":1.3},
+            {"start":2.0,"end":2.0,"text":"Zero length"},
+            {"start":2.5,"end":4.0,"text":"Music hum","no_speech_prob":0.9,"avg_logprob":-1.4},
+            {"start":4.0,"end":6.0,"text":"the the the the the the the the","compression_ratio":3.1},
+            {"start":6.0,"end":10.4,"text":"Last line runs past the end"},
+            {"start":10.2,"end":12.0,"text":"Thank you."}
+        ]}"""
+        val cues=CaptionApi.parseSegments(Json.parseToJsonElement(body).jsonObject,10*SECOND)
+        assertEquals(listOf("Good first line","Last line runs past the end"),cues.map {it.text})
+        assertEquals(10*SECOND,cues.last().endUs)
+    }
+    @Test fun `silence only returns no captions rather than an error`() {
+        val body="""{"segments":[{"start":0.0,"end":3.0,"text":"Thanks for watching!","no_speech_prob":0.95,"avg_logprob":-1.6}]}"""
+        assertTrue(CaptionApi.parseSegments(Json.parseToJsonElement(body).jsonObject,10*SECOND).isEmpty())
+    }
     @Test fun `word timing transcribes the same audio with word timestamps and is cached`()=runBlocking {
         val calls=mutableListOf<String>()
         val api=CaptionApi {url,headers,_,body ->

@@ -180,6 +180,9 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
         {color=when(it) {"White" -> "#FFFFFF";"Gray" -> "#404040";"Navy" -> "#101828";else -> "#000000"}})
     ColorWheelPicker(color) {color=it}
     Toggle("Mute entire edit",mute,{mute=it})
+    OutlinedTextField(output.watermark,{output=output.copy(watermark=it.take(24))},
+        label={Text("Video watermark")},placeholder={Text("Leave blank to hide")},singleLine=true,
+        modifier=Modifier.fillMaxWidth())
     AutoSave(vm) {it.copy(output=output.copy(background=color),muted=mute)}
 }
 
@@ -268,6 +271,7 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
         CaptionPresetRow(picked) {choice ->
             val preset=com.cutagent.editor.captions.Captioning.preset(title,choice.id)
             color=preset.color;decoration=preset.decoration;wordStyle=preset.wordStyle;font=preset.font;bold=preset.bold
+            if(choice.id in CaptionWords.animated) capitalize=choice.capitalize
             enter=preset.entrance;captionPresetPicked=true;picked=choice.id
         }
         Toggle("Capitalize · ALL CAPS",capitalize,{capitalize=it})
@@ -339,6 +343,8 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
             }
             vm.styleCaptionGroup(title.id,template,copyEntrance=captionPresetPicked)
         },enabled=!vm.busy) {Text("Apply style & position to this caption group")}
+        if(vm.project.titles.any {it.captionGroupId==title.captionGroupId && it.customCaptionStyle})
+            Text("Applying to the entire group also resets individual styles.",color=Muted,fontSize=11.sp)
     }
     // A new tab can mount while the previous tab's Room save is still in flight.
     // Save only this section's fields, so Style never restores an older text value.
@@ -354,7 +360,7 @@ private fun parse(value: String): Long { val n=value.toDoubleOrNull(); require(n
             entrance=enter,exit=exit,rotation=rotation,scale=scale,wrapWidth=wrap,alignment=alignment,font=font,decoration=decoration,wordStyle=wordStyle,capitalize=capitalize,counter=counter())
     }
     AutoSave(vm) {p ->if(wholeCaptionGroup) CaptionStyleEdits.apply(p,title,updated(title),captionPresetPicked)
-        else p.copy(titles=p.titles.map {if(it.id==title.id) updated(it) else it})}
+        else p.copy(titles=p.titles.map {if(it.id==title.id) CaptionStyleEdits.individual(it,updated(it)) else it})}
 }
 @Composable fun MusicInspector(vm: EditorViewModel,music: Music) {
     var start by remember {mutableStateOf(decimal(seconds(music.startUs)))}

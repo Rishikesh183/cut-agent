@@ -14,9 +14,9 @@ internal object EditorWorkspaceSizing {
     fun resolve(height: Float,panelOpen: Boolean,textEntry: Boolean): EditorWorkspaceSize {
         val total=height.coerceAtLeast(0f)
         val compact=textEntry
-        val header=min(total,if(compact) 44f else 54f)
-        val transport=min((total-header).coerceAtLeast(0f),if(compact) 40f else 67f)
-        val toolbar=if(panelOpen) 0f else min(70f,(total-header-transport).coerceAtLeast(0f))
+        val header=min(total,if(compact) 40f else 48f)
+        val transport=min((total-header).coerceAtLeast(0f),if(compact) 40f else 46f)
+        val toolbar=if(panelOpen) 0f else min(64f,(total-header-transport).coerceAtLeast(0f))
         val available=(total-header-transport-toolbar).coerceAtLeast(0f)
         // Independent of IME visibility. The video always keeps these bounds;
         // controls may float over it when there is little room above the keyboard.
@@ -36,11 +36,12 @@ internal object EditorWorkspaceSizing {
             Box(Modifier.fillMaxWidth().height(sizes.header.dp)) {header(sizes.compact)}
             preview(sizes.preview.dp)
             Box(Modifier.fillMaxWidth().height(sizes.transport.dp)) {transport(sizes.compact)}
+            Spacer(Modifier.height(sizes.controls.dp))
             if(sizes.toolbar>0f) Box(Modifier.fillMaxWidth().height(sizes.toolbar.dp)) {toolbar()}
         }
         BoxWithConstraints(Modifier.matchParentSize().windowInsetsPadding(keyboardInsets.only(WindowInsetsSides.Bottom))) {
             val controlsHeight=minOf(maxHeight,if(keyboardVisible && panelOpen) 184.dp else sizes.controls.dp)
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(controlsHeight)) {controls(controlsHeight)}
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom=sizes.toolbar.dp).height(controlsHeight)) {controls(controlsHeight)}
         }
     }
 }

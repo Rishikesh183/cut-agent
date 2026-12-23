@@ -108,7 +108,9 @@ object Edits {
         if(c.id!=id) c else {
             require(from>=0 && to-from>=MIN_CLIP) { "Keep at least 0.05 seconds of source media" }
             val start=((from-c.inUs)/c.speed.toDouble()).roundToLong()
-            val end=((to-c.inUs)/c.speed.toDouble()).roundToLong()
+            // Round the new span once. Subtracting two independently rounded
+            // offsets can leave the last key one microsecond past the clip.
+            val end=start+((to-from)/c.speed.toDouble()).roundToLong()
             c.copy(inUs=from,outUs=to,keys=Motion.crop(c.keys,start,end,c.mask),pointEffects=PointEffects.crop(c.pointEffects,start,end),effects=VideoLooks.shifted(c.effects,start),
                 entrance=if(from==c.inUs) c.entrance else Animation(),exit=if(to==c.outUs) c.exit else Animation())
         }
@@ -116,7 +118,7 @@ object Edits {
     fun split(p: Project,id: String, absolute: Long): Project {
         val place=p.placements().first { it.clip.id==id }; val c=place.clip
         val local=absolute-place.startUs
-        val source=c.inUs+(local*c.speed).roundToLong()
+        val source=c.inUs+(local*c.speed.toDouble()).roundToLong()
         require(source-c.inUs>=MIN_CLIP && c.outUs-source>=MIN_CLIP) { "Move the playhead inside the selected clip (at least 0.05s from each edge)" }
         val a=c.copy(outUs=source,keys=Motion.crop(c.keys,0,local,c.mask),pointEffects=PointEffects.crop(c.pointEffects,0,local),exit=Animation(),transition=ClipTransition())
         val b=c.copy(id=newId(),inUs=source,keys=Motion.crop(c.keys,local,c.durationUs,c.mask),pointEffects=PointEffects.crop(c.pointEffects,local,c.durationUs),entrance=Animation(),effects=VideoLooks.shifted(c.effects,local))

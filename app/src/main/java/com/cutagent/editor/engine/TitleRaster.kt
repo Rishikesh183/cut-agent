@@ -37,7 +37,11 @@ object TitleRaster {
         return ceil((title.wordStyle.emphasisScale-1f)/2f*max(widest,layout.paint.textSize*1.2f)).toInt()
     }
     private fun basePad(title: Title,height: Int)=PAD+ceil((title.decoration.padding+title.decoration.strokeWidth+shadowExtent(title.decoration)+linePlate(title)+
-        if(title.wordStyle.pattern=="spotlight") title.wordStyle.padding else 0f)*height/720f).toInt()
+        when(title.wordStyle.pattern) {
+            "spotlight","paper_mark" ->title.wordStyle.padding
+            "soft_rise" ->title.size*.18f
+            else ->0f
+        })*height/720f).toInt()
     private fun padding(title: Title,height: Int,layout: StaticLayout)=basePad(title,height)+popPad(title,layout)
 
     /** Per-word color and transparency; stroke passes keep their outline color. */
@@ -69,7 +73,8 @@ object TitleRaster {
             },word.start,word.end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }}
         else if(CaptionWords.timed(style.pattern) && style.pattern!="spotlight") CaptionWords.words(title.text).forEachIndexed {index,word ->
-            val look=CaptionWords.look(style,index,activeWord)
+            val look=CaptionWords.look(style,index,activeWord,
+                if(style.pattern=="gold_focus") CaptionWords.mark(title.text) else -1)
             // A popped word is drawn separately at its larger size; its laid-out slot stays empty.
             val popped=index==activeWord && CaptionWords.pops(style)
             if(look.color!=null || look.alpha<1f || popped) styled.setSpan(WordInk(look.color?.let(Color::parseColor),if(popped) 0f else look.alpha),
@@ -101,7 +106,7 @@ object TitleRaster {
      * Keep each line separate so a wrapping word never highlights a whole paragraph. */
     internal fun highlightRects(value: Title,layout: StaticLayout,index: Int): List<RectF> {
         val title=value.forRendering()
-        if(title.wordStyle.pattern!="spotlight") return emptyList()
+        if(title.wordStyle.pattern !in setOf("spotlight","paper_mark")) return emptyList()
         val word=CaptionWords.words(title.text).getOrNull(index) ?:return emptyList()
         return (layout.getLineForOffset(word.start)..layout.getLineForOffset(word.end-1)).mapNotNull {line ->
             val start=max(word.start,layout.getLineStart(line));val end=min(word.end,layout.getLineEnd(line))
@@ -129,7 +134,7 @@ object TitleRaster {
     }
 
     fun bitmap(value: Title,output: Output,visibleEnd: Int=Int.MAX_VALUE,
-        activeWord: Int=if(CaptionWords.timed(value.wordStyle.pattern)) 0 else -1): Bitmap {
+        activeWord: Int=if(CaptionWords.timed(value.wordStyle.pattern)) 0 else -1,phase: Int=6): Bitmap {
         val title=value.forRendering()
         val layout=layout(title,output.width,output.height,visibleEnd,activeWord)
         val pop=popPad(title,layout)
@@ -158,12 +163,15 @@ object TitleRaster {
                 }
                 translate(pad.toFloat(),pad.toFloat())
                 val wordStyle=title.wordStyle
-                if(wordStyle.pattern=="spotlight") {
+                if(wordStyle.pattern=="spotlight" || wordStyle.pattern=="paper_mark") {
+                    val target=if(wordStyle.pattern=="paper_mark") CaptionWords.mark(title.text) else activeWord
                     val fill=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.parseColor(wordStyle.highlightColor)}
                     val inset=wordStyle.padding*unit
                     val radius=wordStyle.cornerRadius*unit
-                    highlightRects(title,layout,activeWord).forEach {rect ->
-                        rect.inset(-inset,-inset);drawRoundRect(rect,radius,radius,fill)
+                    if(target in 0..activeWord && (CaptionWords.words(title.text).getOrNull(target)?.start ?: Int.MAX_VALUE)<visibleEnd) {
+                        highlightRects(title,layout,target).forEach {rect ->
+                            rect.inset(-inset,-inset);drawRoundRect(rect,radius,radius,fill)
+                        }
                     }
                 }
                 val paint=layout.paint
@@ -201,8 +209,17 @@ object TitleRaster {
                         val cx=x+width/2;val cy=baseline+cap.top/2f
                         // Long words grow less, so the popped word never runs into its neighbors: each side may
                         // take at most 40% of a word space.
-                        val grow=min(look.scale,1f+.8f*paint.measureText(" ")/width.coerceAtLeast(1f))
-                        save();scale(grow,grow,cx,cy)
+                        val bounce=when(wordStyle.pattern) {
+                            "punch" ->floatArrayOf(.80f,1.02f,1.14f,1.09f,1.025f,.985f,1f)[phase]
+                            else ->look.scale
+                        }
+                        val grow=min(bounce,1f+.8f*paint.measureText(" ")/width.coerceAtLeast(1f))
+                        if(wordStyle.pattern=="soft_rise" && phase<6) {
+                            val progress=phase/6f
+                            saveLayerAlpha(null,(255*progress).roundToInt())
+                            translate(0f,paint.textSize*.18f*(1-progress)*(1-progress))
+                        } else save()
+                        scale(grow,grow,cx,cy)
                         strokePass {drawText(title.text,start,end,x,baseline,paint)}
                         paint.color=look.color?.let(Color::parseColor) ?: baseColor
                         fillPass {drawText(title.text,start,end,x,baseline,paint)}

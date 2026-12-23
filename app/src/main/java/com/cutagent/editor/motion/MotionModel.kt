@@ -4,6 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.net.URI
 
 /** Responses from the PC motion-graphics server (hyper-frames-test/server). Lenient: the server may add fields. */
@@ -22,7 +24,8 @@ val motionJson=Json { ignoreUnknownKeys=true; encodeDefaults=true; explicitNulls
     val assets: List<MotionAsset> =emptyList(),@SerialName("missing_assets") val missingAssets: List<String> =emptyList(),
     val templates: List<String> =emptyList(),val provider: String="claude",val tightened: String="",
     val review: MotionReview?=null,val style: String="",val mode: String="talking",val limits: MotionLimits?=null,
-    val seo: MotionSeo?=null,@SerialName("seo_writing") val seoWriting: Boolean=false,@SerialName("seo_error") val seoError: String="") {
+    val seo: MotionSeo?=null,@SerialName("seo_writing") val seoWriting: Boolean=false,@SerialName("seo_error") val seoError: String="",
+    val pace: String="auto",@SerialName("visual_review_available") val visualReviewAvailable: Boolean=false) {
     val voice: Boolean get()=mode=="voice"
     val busy: Boolean get()=status=="planning" || status=="rendering" || status=="reviewing"
 }
@@ -31,7 +34,37 @@ val motionJson=Json { ignoreUnknownKeys=true; encodeDefaults=true; explicitNulls
     val description: String="",val keywords: List<String> =emptyList())
 @Serializable data class SeoInstagram(val caption: String="",val keywords: List<String> =emptyList(),
     @SerialName("alt_text") val altText: String="")
-@Serializable data class MotionSeo(val youtube: SeoYoutube=SeoYoutube(),val instagram: SeoInstagram=SeoInstagram())
+@Serializable data class MotionSeo(val youtube: SeoYoutube=SeoYoutube(),val instagram: SeoInstagram=SeoInstagram(),
+    val thumbnail: PressDesign?=null,@SerialName("thumbnail_error") val thumbnailError: String="")
+
+@Serializable data class PressDesign(
+    val layout: String="news",val theme: String="gold",val ratio: String="4:5",
+    val headline: String="",val accent: String="",val detail: String="",val credit: String="",
+    val names: List<String> =emptyList(),val photo: String="",val why: String="",
+    val x: Float=.5f,val y: Float=.32f,val zoom: Float=1f,val tone: String="natural",
+    val hasPhoto: Boolean=false,val version: String="",val variant: String="classic"
+) {
+    val guidance: String get()=when(layout) {
+        "breaking" -> "Use for a confirmed, time-sensitive event. Include the timing in the text when available."
+        "statement" -> "Keep the wording neutral and name the speaker or organisation."
+        "announcement" -> "Lead with the new role or decision. Include when it takes effect."
+        "report" -> "The graphic marks this as unconfirmed. Keep the qualification and original source."
+        "stat" -> "Put the number and its unit together in Key figure."
+        "squad" -> if(names.isEmpty()) "Add one name per line for a team sheet, or keep the announcement without names." else ""
+        else -> ""
+    }
+    fun issue(): String?=when {
+        headline.isBlank() && accent.isBlank() -> "Add a headline or a highlight."
+        layout=="quote" && (credit.isBlank() || detail.isBlank()) -> "Include the quote and its speaker."
+        names.size>24 || names.any {it.length>65} -> "Use up to 24 names of 65 characters each."
+        layout!="squad" && names.isNotEmpty() -> "Choose Squad or clear the player list."
+        else -> null
+    }
+    fun encode()=motionJson.encodeToString(serializer(),this)
+    companion object {
+        val layouts=listOf("news","breaking","statement","announcement","report","quote","squad","stat","split")
+    }
+}
 /** What this edit took out of the Claude plan limits, in percentage points, as Claude Code reports them. */
 @Serializable data class MotionLimits(@SerialName("session_used") val sessionUsed: Double=0.0,@SerialName("week_used") val weekUsed: Double=0.0,
     @SerialName("session_now") val sessionNow: Double=0.0,@SerialName("week_now") val weekNow: Double=0.0,
@@ -39,10 +72,24 @@ val motionJson=Json { ignoreUnknownKeys=true; encodeDefaults=true; explicitNulls
 @Serializable data class MotionIssue(@SerialName("scene_id") val sceneId: String="",val slot: String="",val problem: String="",val fix: String="")
 /** The PC's self-review of the rendered edit: defects it saw in the frames and in the uploaded photos. */
 @Serializable data class MotionReview(val summary: String="",@SerialName("edit_issues") val editIssues: List<MotionIssue> =emptyList(),
-    @SerialName("photo_issues") val photoIssues: List<MotionIssue> =emptyList(),val round: Int=1)
+    @SerialName("photo_issues") val photoIssues: List<MotionIssue> =emptyList(),val round: Int=1,
+    @SerialName("sample_count") val sampleCount: Int=0)
 
 /** Planners the PC can run on the creator's own subscriptions: id to display name. */
 val MotionPlanners=listOf("claude" to "Claude","codex" to "ChatGPT")
+val TalkingStyles=listOf("half-screen","creator-graphics","quiz","daily-cricket")
+@Serializable data class StyleCatalog(val styles: List<String> =emptyList(),val paces: List<String> =emptyList()) {
+    companion object {
+        fun parse(response: String): StyleCatalog {
+            val data=motionJson.parseToJsonElement(response)
+            // Older PCs return a bare list and have no separate pace control.
+            // A running older process can see the new prompt files before its renderer has restarted.
+            return if(data is JsonArray) StyleCatalog(motionJson.decodeFromJsonElement<List<String>>(data)
+                .filterNot {it=="match-desk" || it=="long-read"})
+            else motionJson.decodeFromJsonElement<StyleCatalog>(data)
+        }
+    }
+}
 fun plannerName(id: String)=MotionPlanners.firstOrNull {it.first==id}?.second ?: id
 
 /** Bundle manifest written by the server exporter next to project.json/sources.json. */

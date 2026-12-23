@@ -124,18 +124,32 @@ class CaptionApi(private val transport: CaptionTransport=CaptionUrlTransport()) 
             text("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
             write(wav);text("\r\n--$boundary--\r\n")
         }.toByteArray()
+        /** Whisper output is cleaned segment by segment: one odd segment (a trailing end past the audio, a zero-length
+         * or looping hallucination over music) must not discard a whole chunk of good captions. The result fails only
+         * when nothing usable is left and the timestamps themselves were wrong (for example milliseconds, not seconds). */
         internal fun parseSegments(root: JsonObject,durationUs: Long): List<CaptionCue> {
             val segments=root["segments"] as? JsonArray ?:error("Caption service did not return timed segments")
             require(segments.size<=1000) {"Too many caption segments in one audio chunk"}
-            return Captioning.normalize(segments.map {entry ->
-                val cue=entry.jsonObject
-                fun time(key: String): Long {
-                    val seconds=cue[key]?.jsonPrimitive?.doubleOrNull ?:error("Missing caption timestamps")
-                    require(seconds.isFinite() && seconds>=0 && seconds<=(durationUs+500_000)/1_000_000.0) {"Invalid caption timestamp"}
-                    return com.cutagent.editor.model.micros(seconds)
-                }
-                CaptionCue(time("start"),time("end"),cue["text"]?.jsonPrimitive?.content ?:error("Missing caption text"))
-            },durationUs)
+            // A little overrun at the end is normal Whisper behaviour; far beyond the audio means the clock is wrong.
+            val tolerance=durationUs/10+2_000_000
+            var badTiming=0
+            val cues=segments.mapNotNull {entry ->
+                val cue=entry as? JsonObject ?:return@mapNotNull null
+                fun number(key: String)=(cue[key] as? JsonPrimitive)?.doubleOrNull?.takeIf {it.isFinite()}
+                val text=(cue["text"] as? JsonPrimitive)?.contentOrNull?.replace(Regex("\\s+")," ")?.trim().orEmpty()
+                val start=number("start");val end=number("end")
+                if(start==null || end==null || start<0) {badTiming++;return@mapNotNull null}
+                val from=com.cutagent.editor.model.micros(start);val to=com.cutagent.editor.model.micros(end)
+                if(from>=durationUs || to>durationUs+tolerance) {if(from>durationUs+tolerance || to>durationUs+tolerance) badTiming++;return@mapNotNull null}
+                // Whisper's own hallucination signals: probably silence or music, or a repetition loop.
+                val noSpeech=number("no_speech_prob");val logprob=number("avg_logprob");val compression=number("compression_ratio")
+                if(noSpeech!=null && logprob!=null && noSpeech>.6 && logprob<-1.0) return@mapNotNull null
+                if(compression!=null && compression>2.4) return@mapNotNull null
+                if(text.isEmpty() || text.length>1000 || to<=from) return@mapNotNull null
+                CaptionCue(from,minOf(to,durationUs),text)
+            }
+            if(cues.isEmpty() && badTiming>0) error("Invalid caption timestamps")
+            return Captioning.normalize(cues.filter {it.endUs>it.startUs},durationUs)
         }
         /** Whisper verbose_json "words": [{word,start,end}] in seconds from the start of the audio. */
         internal fun parseWords(root: JsonObject,durationUs: Long): List<CaptionCue> {

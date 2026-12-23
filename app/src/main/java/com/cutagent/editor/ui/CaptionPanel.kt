@@ -17,7 +17,7 @@ import java.util.Locale
 /** Existing captions are editable without another recognition request. */
 @Composable internal fun CaptionStylesPanel(vm: EditorViewModel,onDownloads: ()->Unit={},onGenerate: ()->Unit) {
     val groups=vm.project.titles.filter {it.captionGroupId.isNotEmpty()}.groupBy {it.captionGroupId}
-    Heading("Caption styles","Choose a preset or customize it. Changes save across this caption group automatically.")
+    Heading("Caption styles","Changes apply to the group. Individually styled captions keep their look until reset.")
     if(groups.isEmpty()) {
         Text("Generate captions first to choose their style here.",color=Muted,fontSize=12.sp)
         Button(onClick=onGenerate) {Text("Generate captions")}
@@ -45,7 +45,12 @@ import java.util.Locale
     })
     val titles=groups.getValue(current)
     val referenceId=remember(current) {(titles.firstOrNull {it.id==vm.selected} ?:titles.firstOrNull {vm.playhead.longValue in it.startUs until it.endUs} ?:titles.first()).id}
-    val reference=titles.firstOrNull {it.id==referenceId} ?:titles.first()
+    val custom=titles.count {it.customCaptionStyle}
+    if(custom>0) TextButton(onClick={vm.flushAutoSave();vm.resetCaptionOverrides(current)},enabled=!vm.busy) {
+        Text("Reset $custom custom captions to group style")
+    }
+    if(custom==titles.size) return
+    val reference=titles.firstOrNull {it.id==referenceId && !it.customCaptionStyle} ?:titles.first {!it.customCaptionStyle}
     key(current,reference.id,vm.inspectorEpoch) {TitleInspector(vm,reference,section="Style",wholeCaptionGroup=true)}
 }
 
@@ -103,11 +108,13 @@ import java.util.Locale
         }
         Toggle("Capitalize · ALL CAPS",capitalize,{capitalize=it})
         CaptionStyleControls(color,wordStyle,{color=it},{wordStyle=it},capitalize=capitalize,font=chosen.font,bold=chosen.bold,decoration=chosen.decoration)
-        Text("Up to 5 words per caption, at the bottom center. Change the font, outline, shadow or animation later in Text → Style.",color=Muted,fontSize=11.sp)
+        val count=remember(review.cues,wordStyle.pattern) {Captioning.groups(review.cues,wordStyle.pattern).size}
+        Text(if(wordStyle.pattern in CaptionWords.animated) "Short phrases follow the speech. Adjust individual captions in Text → Style."
+             else "Up to 5 words per caption. Adjust individual captions in Text → Style.",color=Muted,fontSize=11.sp)
         Text("Adjust each caption’s Timing if needed. Editing a caption’s words switches its highlight back to estimated timing.",color=Muted,fontSize=11.sp)
         val room=200-vm.project.titles.size
-        if(review.cues.size>room) Text("Room for $room captions. Remove extra cues below, or generate a shorter clip.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
-        Button(onClick={vm.insertCaptions(style,color,wordStyle,capitalize)},enabled=!vm.busy && review.cues.isNotEmpty() && review.cues.size<=room,modifier=Modifier.fillMaxWidth()) {Text("Add ${review.cues.size} captions to Text")}
+        if(count>room) Text("Room for $room captions. Remove extra cues below, or generate a shorter clip.",color=MaterialTheme.colorScheme.error,fontSize=12.sp)
+        Button(onClick={vm.insertCaptions(style,color,wordStyle,capitalize)},enabled=!vm.busy && count in 1..room,modifier=Modifier.fillMaxWidth()) {Text("Add $count captions to Text")}
         TextButton(onClick={vm.discardCaptionReview()},enabled=!vm.busy) {Text("Discard result")}
         review.cues.forEachIndexed {index,cue ->
             Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {

@@ -108,6 +108,8 @@ val TrackPurple=Color(0xFFB397EA)
     var about by remember { mutableStateOf(false) }
     val jobs by vm.jobs.collectAsState()
     var guideOpen by rememberSaveable {mutableStateOf(false)}
+    var photoOpen by rememberSaveable {mutableStateOf(false)}
+    if(photoOpen) {PhotoStudio {photoOpen=false};return}
     var captionSettings by remember {mutableStateOf(false)}
     if(captionSettings) CaptionSettingsDialog(vm) {captionSettings=false}
     if(guideOpen) {GuideScreen {guideOpen=false};return}
@@ -121,13 +123,7 @@ val TrackPurple=Color(0xFFB397EA)
             IconButton(onClick={captionSettings=true},enabled=vm.captionSettingsReady && !vm.busy) {Icon(Icons.Outlined.Settings,"Caption settings",tint=Muted)}
             IconButton(onClick={about=true}) { Icon(Icons.Outlined.Info,"Build information",tint=Muted) }
         }
-        Spacer(Modifier.height(34.dp))
-        Text("MAKE THE CUT.",color=Lime,fontSize=11.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text("Your footage.\nYour point of view.",fontSize=34.sp,lineHeight=39.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
-        Spacer(Modifier.height(12.dp))
-        Text("A little studio, entirely on your phone.",color=Muted,fontSize=14.sp)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
         Button(onClick={newProject=true},modifier=Modifier.fillMaxWidth().height(58.dp),shape=RoundedCornerShape(16.dp)) {
             Icon(Icons.Outlined.Add,null); Spacer(Modifier.width(8.dp)); Text("New project",fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f)); Icon(Icons.Outlined.ArrowForward,null)
@@ -136,6 +132,11 @@ val TrackPurple=Color(0xFFB397EA)
         OutlinedButton(onClick={voicePicker.launch(arrayOf("audio/*","video/mp4","application/octet-stream"))},enabled=!vm.busy,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(16.dp)) {
             Icon(Icons.Outlined.Mic,null); Spacer(Modifier.width(8.dp)); Text("Voice video",fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f)); Text("from a recording",color=Muted,fontSize=12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick={photoOpen=true},enabled=!vm.busy,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(16.dp)) {
+            Icon(Icons.Outlined.AutoFixHigh,null); Spacer(Modifier.width(8.dp));Text("Photo editor",fontWeight=FontWeight.Bold)
+            Spacer(Modifier.weight(1f)); Text("AI edit, then edit freely",color=Muted,fontSize=12.sp)
         }
         TextButton(onClick={guideOpen=true},modifier=Modifier.fillMaxWidth()) {
             Icon(Icons.Outlined.MenuBook,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp))
@@ -204,9 +205,9 @@ val TrackPurple=Color(0xFFB397EA)
         confirmButton={TextButton(onClick={onSave(name.trim())},enabled=name.isNotBlank()) { Text("Create") }},dismissButton={TextButton(onClick=onDismiss) {Text("Cancel")}})
 }
 @Composable fun Tool(icon: ImageVector,label: String,enabled: Boolean=true,onClick: ()->Unit) {
-    Column(Modifier.widthIn(min=64.dp).clickable(enabled=enabled,onClick=onClick).padding(horizontal=10.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Icon(icon,label,tint=if(enabled) Color.White else Muted.copy(alpha=.35f),modifier=Modifier.size(21.dp))
-        Spacer(Modifier.height(5.dp)); Text(label,fontSize=10.sp,color=if(enabled) Muted else Muted.copy(alpha=.35f))
+    Column(Modifier.widthIn(min=60.dp).clickable(enabled=enabled,onClick=onClick).padding(horizontal=8.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Icon(icon,null,tint=if(enabled) Color.White else Muted.copy(alpha=.35f),modifier=Modifier.size(21.dp))
+        Spacer(Modifier.height(4.dp)); Text(label,fontSize=11.sp,maxLines=1,color=if(enabled) Color.White else Muted.copy(alpha=.35f))
     }
 }
 @Composable fun ShareButton(uri: String) {
