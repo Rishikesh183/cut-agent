@@ -1,10 +1,10 @@
 # Latest delivered CutAgent APK
 
-CutAgent 0.49.0
-File  CutAgent-0.49.0.apk
-SHA-256  73A19202F153960BBED9612BFDE5922E8740304F6BADB011648836ABE3A33681
-Built  2026-12-22T01:44:42.1845994Z
+CutAgent 0.51.0
+File  CutAgent-0.51.0.apk
+SHA-256  3144C0170773C268D7B8C55A4B0E2BF43C91EAFBDE8B72B699C39FBCE2941EF4
+Built  2026-12-26T05:39:48Z
 
-Verified the package version, signature, signing certificate and delivery copy.
-Seven targeted Android tests passed, including importing the five-story Daily Cricket News sample in both aspect ratios under Robolectric. No physical device test.
-The companion server passed 57 targeted tests including ten-story editions with and without photos. Daily-Cricket-preview.mp4 shows silent graphics from a fictional sample.
+The Android test suite ran 438 tests: 435 passed and 3 were skipped because they need sample files. All 400 companion server tests passed.
+Installed as an update on a Galaxy A15. Android lists the app for videos, project files and invite links.
+Not yet tested on physical phones: joining from an invite, approving a request, and sharing a project between two phones.

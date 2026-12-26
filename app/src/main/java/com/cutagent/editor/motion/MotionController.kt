@@ -83,25 +83,26 @@ class MotionController(private val context: Context,private val scope: Coroutine
         }
         job=updated
         prefs.edit().putString(projectId,updated.id).apply()
-        if(updated.busy || updated.seoWriting) poll()
+        if(updated.busy || updated.seoWriting || updated.request!=null) poll()
     }
 
     private fun poll() {
         if(poller?.isActive==true) return
         poller=scope.launch {
             while(isActive) {
-                delay(4_000)
+                // The creator may take hours to tap Start AI, so a waiting job is asked about less often.
+                delay(if(job?.request!=null) 15_000 else 4_000)
                 val id=job?.id ?: break
                 val fresh=runCatching {client().get(id)}.getOrElse {error=it.message;continue}
                 job=fresh
-                if(!fresh.busy && !fresh.seoWriting) break
+                if(!fresh.busy && !fresh.seoWriting && fresh.request==null) break
             }
         }
     }
 
     fun saveConfig(url: String,token: String,onSaved: ()->Unit) =run("Checking server…") {
-        val candidate=MotionConfig(MotionConfig.base(url),token.trim())
-        MotionClient(candidate).health()
+        val typed=TeamInvite.parse(url) ?: MotionConfig(MotionConfig.base(url),token.trim())
+        val candidate=typed.copy(member=MotionClient(typed).health())
         configStore.save(candidate);config=candidate;loadCatalog();onSaved()
     }
 

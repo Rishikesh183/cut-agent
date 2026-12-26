@@ -92,6 +92,13 @@ val TrackPurple=Color(0xFFB397EA)
             text={Text(message)},confirmButton={TextButton(onClick={vm.error=null}) { Text("Got it") }}) }
         if(export.busy) ExportProgressOverlay(export) {context.startService(Intent(context,ExportService::class.java).setAction("cancel"))}
         vm.captionProgress?.let {CaptionProgressDialog(vm,it)}
+        LaunchedEffect(vm.projectFile) {
+            val file=vm.projectFile ?: return@LaunchedEffect
+            vm.projectFile=null
+            context.startActivity(Intent.createChooser(shareIntent(context,file,"application/zip"),"Share project"))
+        }
+        vm.invite?.let {invite -> JoinTeamDialog(invite,vm.server.configured && (vm.server.serverUrl!=invite.serverUrl || vm.server.member!=invite.member),
+            onJoin={vm.acceptInvite()},onDismiss={vm.invite=null})}
     }
 }
 
@@ -103,6 +110,10 @@ val TrackPurple=Color(0xFFB397EA)
     val voicePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri ->
         if(uri!=null) vm.createVoice(uri,"Voice video")
     }
+    val projectPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri -> if(uri!=null) vm.openProjectFile(uri)}
+    var teamOpen by rememberSaveable {mutableStateOf(false)}
+    LaunchedEffect(Unit) {vm.refreshServer()}
+    if(teamOpen) TeamScreen {teamOpen=false}
     var rename by remember { mutableStateOf<ProjectRow?>(null) }
     var deleting by remember { mutableStateOf<ProjectRow?>(null) }
     var about by remember { mutableStateOf(false) }
@@ -137,6 +148,15 @@ val TrackPurple=Color(0xFFB397EA)
         OutlinedButton(onClick={photoOpen=true},enabled=!vm.busy,modifier=Modifier.fillMaxWidth().height(52.dp),shape=RoundedCornerShape(16.dp)) {
             Icon(Icons.Outlined.AutoFixHigh,null); Spacer(Modifier.width(8.dp));Text("Photo editor",fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f)); Text("AI edit, then edit freely",color=Muted,fontSize=12.sp)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(onClick={projectPicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))},enabled=!vm.busy,modifier=Modifier.weight(1f)) {
+                Icon(Icons.Outlined.FolderOpen,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Open project file")
+            }
+            // Only the creator's phone approves AI work; an editor's phone has nothing to show here.
+            if(vm.server.configured && vm.server.member.isEmpty()) TextButton(onClick={teamOpen=true},modifier=Modifier.weight(1f)) {
+                Icon(Icons.Outlined.Group,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Team requests")
+            }
         }
         TextButton(onClick={guideOpen=true},modifier=Modifier.fillMaxWidth()) {
             Icon(Icons.Outlined.MenuBook,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp))
@@ -173,6 +193,7 @@ val TrackPurple=Color(0xFFB397EA)
                         IconButton(onClick={menu=true}) { Icon(Icons.Outlined.MoreVert,"Project options",tint=Muted) }
                         DropdownMenu(menu,{menu=false}) {
                             DropdownMenuItem(text={Text("Rename")},onClick={menu=false;rename=item})
+                            DropdownMenuItem(text={Text("Share project")},enabled=!vm.busy,onClick={menu=false;vm.shareProject(item)})
                             DropdownMenuItem(text={Text(if(item.archived) "Restore" else "Archive")},onClick={menu=false;vm.archive(item)})
                             DropdownMenuItem(text={Text("Delete")},onClick={menu=false;deleting=item})
                         }
@@ -210,16 +231,17 @@ val TrackPurple=Color(0xFFB397EA)
         Spacer(Modifier.height(4.dp)); Text(label,fontSize=11.sp,maxLines=1,color=if(enabled) Color.White else Muted.copy(alpha=.35f))
     }
 }
+private fun shareIntent(context: android.content.Context,uri: Uri,mime: String)=Intent(Intent.ACTION_SEND).apply {
+    type=mime;putExtra(Intent.EXTRA_STREAM,uri)
+    clipData=android.content.ClipData.newUri(context.contentResolver,"CutAgent file",uri)
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
 @Composable fun ShareButton(uri: String) {
     val context=LocalContext.current
     val parsed=remember(uri) {Uri.parse(uri)}
     val mime=remember(uri) {runCatching {context.contentResolver.getType(parsed)}.getOrNull() ?: "application/octet-stream"}
     val label=when {mime.startsWith("video/") ->"Share video";mime.startsWith("audio/") ->"Share audio";mime=="application/x-subrip" || mime.startsWith("text/") ->"Share captions";else ->"Share file"}
-    TextButton(onClick={context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-        type=mime;putExtra(Intent.EXTRA_STREAM,parsed)
-        clipData=android.content.ClipData.newUri(context.contentResolver,"CutAgent file",parsed)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    },label))}) {
+    TextButton(onClick={context.startActivity(Intent.createChooser(shareIntent(context,parsed,mime),label))}) {
         Icon(Icons.Outlined.Share,null,modifier=Modifier.size(16.dp));Spacer(Modifier.width(6.dp));Text(label)
     }
 }

@@ -4,7 +4,33 @@ A native Kotlin/Jetpack Compose video editor, built from `CUTAGENT_KOTLIN_REPLIC
 
 For exporter integration, see the [native timeline JSON contract, audio/asset schemas and validated examples](docs/TIMELINE-FORMAT.md).
 
-**CutAgent 0.49.0** works with the updated PC renderer. [Install the APK](dist/CutAgent-0.49.0.apk). [Setup and editing guide](docs/AI-GRAPHICS.md)
+**CutAgent 0.51.0** adds team editing, project files and "Open with". The local APK is `dist/CutAgent-0.51.0.apk`; APKs are not stored in Git, so [build it](docs/BUILDING.md) after cloning. [AI graphics setup and editing guide](docs/AI-GRAPHICS.md)
+
+### Open a video with CutAgent
+
+Tap a video in Files, Drive, Telegram or another app and choose **CutAgent** under "Open with". CutAgent copies it into a new project and leaves the original unchanged.
+
+### Edit as a team
+
+Editors use CutAgent on their own Android phones with the creator's PC for AI graphics. Update the companion `hyper-frames-test` server first; its README has the PC and Tailscale setup.
+
+**Join (editor, once)**
+
+1. Install CutAgent and Tailscale. Sign in to Tailscale with your own account and accept the creator's share.
+2. Open the invite link from the creator, tap **Open CutAgent**, then **Join**. The link works like a password, so do not forward it.
+3. Add your own Groq key in Caption settings.
+
+**Each video**
+
+1. The creator sends the raw video. The editor opens it with CutAgent, adds captions, then taps **AI graphics → Send to PC & plan**.
+2. The request waits. The creator opens **Team requests** on Home, checks it and taps **Start AI** or **Decline**. There is no notification, so the editor should message the creator.
+3. The editor reviews the plan, adds photos, makes the video, finishes the edit and sends the MP4 back.
+
+Plans, voice videos, visual checks and titles/descriptions each wait for the creator. Rendering a talking video does not. Editors see only their own jobs, and AI photo posts are for the creator only. The PC, its server and Tailscale must be running.
+
+### Share a project file
+
+On Home, tap **⋮ → Share project** to send an editable project with its media and custom fonts. The other person opens the file with CutAgent or uses **Open project file** on Home. They get their own copy; later changes do not sync between phones.
 
 ### Talking videos
 
@@ -57,7 +83,7 @@ Clip joins offer 22 offline transitions, including Photo crossfade, in Classic, 
 
 **Filters, effects and track moves:** toolbar Filters/Effects offers 24 looks and 22 offline effects, plus direct Opacity controls. Hold and drag imported media between Video and Overlay, or use To overlay / To video; replacement moves preserve edit length and other layer timing. Styled/masked/mirrored photo previews now use the shared GPU shader. [Catalog, coverage, behavior and limits](docs/INSHOT-FILTERS-EFFECTS.md).
 
-See [API-key setup and APK build commands](docs/BUILDING.md). The 0.49.0 APK and video style previews are in `dist`.
+See [API-key setup and APK build commands](docs/BUILDING.md). Local builds and video style previews are in `dist`.
 
 **Export screen:** an active export now opens a full-window modal above a blurred/dimmed editor, with a large centered progress ring, actual percentage when available, preparing/rendering/saving labels and Cancel export. Unknown progress remains indeterminate; 100% during saving stays onscreen until publication finishes. Back/outside taps do not dismiss it. Android 12+ uses the UI blur effect; Android 10/11 use one downscaled CPU-blurred snapshot (not a repeating screenshot loop). Preview remains paused during export. Closing/failed jobs remove the overlay; failures surface the underlying error. Handset blur/animation checks remain pending.
 
@@ -73,7 +99,7 @@ See [API-key setup and APK build commands](docs/BUILDING.md). The 0.49.0 APK and
 
 **Offline guide and sounds:** Home → **Editor guide · features & buttons** opens 33 searchable, offline tutorials with button locations and steps. The canonical versioned JSON also exports into retrieval documents for future AI/RAG. **Add → Sound effects** adds 13 offline cues (including shutter, typing, boom, ding, swoosh-up, synthetic crowd cheer and bat crack), with preview and insertion at the playhead, normal audio controls and Undo/Redo/export support. The WAV pack totals 1,007,816 bytes. See [editor content and storage notes](docs/EDITOR-CONTENT.md) for the data format, storage/performance model and adding future presets. The starter pack itself uses no AI service. Optional cloud captions are described above.
 
-The latest test APK is `dist/CutAgent-0.49.0.apk`. Manually generated captions use at most five words per cue with bold Poppins and a quick editable pop entrance. Alternating words use customizable white/gold colors and larger even words; Word spotlight moves a padded crimson box behind the active word. Open Captions → Caption styles to change saved presets/colors across a caption group automatically. New captions default to reversible ALL CAPS. Text, overlays and audio share timeline tracks unless their timings overlap. Word timing is estimated locally from phrase timing. Existing saved captions stay unchanged. The instructions below describe the current app. Android **10 or newer** is required. Install it as an update using the same signing key to retain existing projects. These personal test builds use the local Android debug key.
+The latest APK is `dist/CutAgent-0.51.0.apk`. Manually generated captions use at most five words per cue with bold Poppins and a quick editable pop entrance. Alternating words use customizable white/gold colors and larger even words; Word spotlight moves a padded crimson box behind the active word. Open Captions → Caption styles to change saved presets/colors across a caption group automatically. New captions default to reversible ALL CAPS. Text, overlays and audio share timeline tracks unless their timings overlap. Word timing is estimated locally from phrase timing. Existing saved captions stay unchanged. The instructions below describe the current app. Android **10 or newer** is required. Install it as an update using the same signing key to retain existing projects. These personal test builds use the local Android debug key.
 
 **App logo:** the supplied root file is named `logo.png.png` (1920 × 1920, transparent). It remains unchanged. Density-specific `home_logo.png` resources remove empty margins and reduce bitmap memory. This tightly bounded artwork supplies a full-bleed adaptive/round launcher-icon background as well as the projects-screen badge. Android crops the launcher artwork to its icon mask, removing the previous black square/padding; some outer badge artwork is cropped to fill that shape.
 

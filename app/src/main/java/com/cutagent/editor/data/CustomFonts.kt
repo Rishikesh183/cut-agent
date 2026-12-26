@@ -25,17 +25,22 @@ object CustomFonts {
             font
         }.getOrNull()}.sortedBy {it.name.lowercase(java.util.Locale.ROOT)}
 
-    suspend fun import(context: Context,uri: Uri): EditorFont=withContext(Dispatchers.IO) {mutex.withLock {
-        val dir=directory(context)
-        val pending=File.createTempFile("font-",".pending",dir)
-        try {
+    suspend fun import(context: Context,uri: Uri): EditorFont=withContext(Dispatchers.IO) {
             val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
                 if(it.moveToFirst()) it.getString(0) else null
             } ?:uri.lastPathSegment?.substringAfterLast('/') ?: "Custom font"
             val filename=name.replace('\\','/').substringAfterLast('/')
             val label=filename.substringBeforeLast('.',filename).replace(Regex("[\\p{Cntrl}]"),"").trim().take(80).ifBlank {"Custom font"}
+            install(context,label) {context.contentResolver.openInputStream(uri)}
+    }
+
+    /** Checks and stores a font from any source: the picker, or a project another phone shared. */
+    suspend fun install(context: Context,label: String,open: ()->java.io.InputStream?): EditorFont=withContext(Dispatchers.IO) {mutex.withLock {
+        val dir=directory(context)
+        val pending=File.createTempFile("font-",".pending",dir)
+        try {
             val digest=MessageDigest.getInstance("SHA-256")
-            context.contentResolver.openInputStream(uri).use {input ->
+            open().use {input ->
                 requireNotNull(input) {"Could not open the font"}
                 pending.outputStream().use {out ->
                     val buffer=ByteArray(64*1024);var total=0L

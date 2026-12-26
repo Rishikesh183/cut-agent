@@ -25,9 +25,21 @@ val motionJson=Json { ignoreUnknownKeys=true; encodeDefaults=true; explicitNulls
     val templates: List<String> =emptyList(),val provider: String="claude",val tightened: String="",
     val review: MotionReview?=null,val style: String="",val mode: String="talking",val limits: MotionLimits?=null,
     val seo: MotionSeo?=null,@SerialName("seo_writing") val seoWriting: Boolean=false,@SerialName("seo_error") val seoError: String="",
-    val pace: String="auto",@SerialName("visual_review_available") val visualReviewAvailable: Boolean=false) {
+    val pace: String="auto",@SerialName("visual_review_available") val visualReviewAvailable: Boolean=false,
+    val request: PendingRequest?=null,@SerialName("request_note") val requestNote: String="") {
     val voice: Boolean get()=mode=="voice"
     val busy: Boolean get()=status=="planning" || status=="rendering" || status=="reviewing"
+}
+/** AI work an editor asked for; it runs once the creator taps Start AI. */
+@Serializable data class PendingRequest(val kind: String="plan",val by: String="",val at: String="")
+@Serializable data class TeamRequest(val id: String,val by: String,val kind: String,val at: String,val notes: String="",
+    @SerialName("duration_s") val durationS: Double=0.0,val mode: String="talking",val provider: String="claude",
+    val script: String="",val captions: String="") {
+    val label: String get()=requestLabel(kind)
+}
+fun requestLabel(kind: String)=when(kind) {
+    "plan" ->"plan the graphics";"render" ->"make the video with AI";"review" ->"review and fix the edit"
+    "seo" ->"write title and description";else ->kind
 }
 /** Upload copy the PC writes for the finished video: search keywords in the text, no tag lists or hashtags. */
 @Serializable data class SeoYoutube(val title: String="",@SerialName("alt_titles") val altTitles: List<String> =emptyList(),
@@ -96,10 +108,14 @@ fun plannerName(id: String)=MotionPlanners.firstOrNull {it.first==id}?.second ?:
 @Serializable data class BundleMedia(val sourceId: String,val path: String,val sha256: String="",val bytes: Long=0)
 @Serializable data class BundleManifest(val format: String,val version: Int,val jobId: String="",val ratio: String="",
     val project: String="project.json",val sources: String="sources.json",val media: List<BundleMedia> =emptyList(),
-    val warnings: List<String> =emptyList())
+    val warnings: List<String> =emptyList(),
+    /** Projects shared from a phone: their name, and the imported fonts they use (font id to name). */
+    val name: String="",val fonts: Map<String,String> =emptyMap())
 
-@Serializable data class MotionConfig(val serverUrl: String="",val token: String="") {
-    override fun toString()="MotionConfig(serverUrl=$serverUrl, token=redacted)"
+@Serializable data class MotionConfig(val serverUrl: String="",val token: String="",
+    /** An editor's name on the creator's PC; empty on the creator's own phone. */
+    val member: String="") {
+    override fun toString()="MotionConfig(serverUrl=$serverUrl, member=$member, token=redacted)"
     val configured: Boolean get()=serverUrl.isNotBlank() && token.isNotBlank()
     fun validate() {
         if(serverUrl.isNotBlank()) base(serverUrl)

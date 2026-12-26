@@ -1,7 +1,7 @@
 # CutAgent (Android video editor)
 
 Kotlin + Jetpack Compose + Media3 1.11 (CompositionPlayer preview, Transformer export) editor used by the CRICMAWA
-cricket creator on a Galaxy A15 (MT6835, 90 Hz). Not a git repo. The AI graphics server lives in `../hyper-frames-test`
+cricket creator on a Galaxy A15 (MT6835, 90 Hz). The AI graphics server lives in `../hyper-frames-test`
 (its CLAUDE.md); it builds projects this app imports, and its validator compiles this app's model code.
 
 ## Layout (`app/src/main/java/com/cutagent/editor`)
@@ -11,7 +11,8 @@ cricket creator on a Galaxy A15 (MT6835, 90 Hz). Not a git repo. The AI graphics
   clips and layers), `TimedPhoto` / `PhotoBake` (still overlays baked once), `CutoutStill`, `PersonCutoutEffect`,
   `ExportService`, `Mp3Export` (jump3r LAME, Android has no MP3 encoder), `PreviewPipeline`.
 - `ui/`: Compose screens (`Editor.kt` toolbar, `TimelinePanel`, inspectors, `MotionScreen` = AI graphics).
-- `motion/`: client for the PC server.
+- `motion/`: client for the PC server. `TeamInvite` (editor links), `MotionBundle.export/import` (Share project files,
+  same format as the server bundles). `MotionConfig.member` is empty on the creator's phone, else the editor's name.
 
 ## Build and check
 - `.\gradlew.bat :app:testDebugUnitTest --tests "com.cutagent.editor.model.*" --tests "com.cutagent.editor.engine.*" :app:assembleDebug -q`

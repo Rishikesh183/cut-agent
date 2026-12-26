@@ -14,6 +14,7 @@ import androidx.media3.transformer.CompositionPlayer
 import com.cutagent.editor.data.*
 import com.cutagent.editor.engine.*
 import com.cutagent.editor.model.*
+import com.cutagent.editor.motion.*
 import com.cutagent.editor.captions.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -217,7 +218,77 @@ class EditorViewModel(application: Application): AndroidViewModel(application) {
         row=store.commit(created.id,created.revision,p);project=p;selected=null;playhead.longValue=0
         captionAudioTarget=p.music.first().id;voiceSetup=true;schedulePreview()
     }
-    fun open(id: String) = work {
+    /** "Open with CutAgent" from another app: the video becomes a new project; the one that was open stays saved. */
+    fun createFromVideo(uri: Uri) = work {
+        require(!ExportService.state.value.busy) {"Finish or cancel the export before opening another video"}
+        voiceSetup=false
+        resetCaptionDownloads();captionReview=null
+        previewRecovery.reset()
+        // Close the open editor first so none of its panels or drafts carry over to the new project.
+        releasePreview();clearGeometryDraft();row=null;selected=null;project=Project();playhead.longValue=0
+        val source=Importer(getApplication(),store).import(uri)
+        require(source.mime.startsWith("video/")) {"This file has no video in it"}
+        sources=store.sources()
+        val created=store.create(source.name.substringBeforeLast('.').take(60))
+        val clip=Clip(sourceId=source.id,outUs=source.durationUs)
+        val p=Project(clips=listOf(clip))
+        val saved=store.commit(created.id,created.revision,p)
+        project=p;selected=clip.id;row=saved;schedulePreview()
+    }
+    /** A project file from another phone (or a bundle from the PC) becomes a new project here. */
+    fun openProjectFile(uri: Uri) = work {
+        require(!ExportService.state.value.busy) {"Finish or cancel the export before opening a project file"}
+        val app=getApplication<Application>()
+        val file=java.io.File.createTempFile("shared-",".zip",app.cacheDir)
+        val id=try {
+            withContext(Dispatchers.IO) {
+                requireNotNull(app.contentResolver.openInputStream(uri)) {"Could not open that file"}.use {input ->
+                    file.outputStream().use {output ->
+                        val buffer=ByteArray(256*1024)
+                        while(true) {
+                            ensureActive();val n=input.read(buffer);if(n<0) break
+                            require(app.cacheDir.usableSpace>32L*1024*1024) {"Not enough storage to open this project"}
+                            output.write(buffer,0,n)
+                        }
+                    }
+                }
+                val project=runCatching {java.util.zip.ZipFile(file).use {it.getEntry("manifest.json")!=null}}.getOrDefault(false)
+                require(project) {"This is not a CutAgent project file"}
+            }
+            MotionBundle.import(app,store,file,"",null)
+        } finally {file.delete()}
+        row=null  // close the open editor so none of its panels carry over
+        load(id);notice="Project opened as a copy on this phone"
+    }
+    /** Set once a project file is saved in Downloads: the UI offers to send it. */
+    var projectFile by mutableStateOf<Uri?>(null)
+    fun shareProject(item: ProjectRow) = work {
+        val saved=requireNotNull(store.dao.project(item.id))
+        val context=getApplication<Application>()
+        projectFile=DownloadStore.save(context.contentResolver,DownloadStore.name(saved.name,"zip"),"application/zip") {
+            MotionBundle.export(context,decodeProject(saved.json),store.sources(),saved.name,it)
+        }
+        notice="Project file saved to Downloads/CutAgent"
+    }
+    /** This phone's connection to the graphics PC, for the home screen and invite links. */
+    var server by mutableStateOf(MotionConfig());private set
+    var invite by mutableStateOf<MotionConfig?>(null)
+    fun refreshServer() {viewModelScope.launch {runCatching {MotionConfigStore(getApplication()).load()}.onSuccess {server=it}}}
+    fun offerInvite(link: String) {
+        val found=TeamInvite.parse(link)
+        if(found==null) error="This invite link is incomplete. Ask for a new one." else invite=found
+    }
+    fun acceptInvite() = work {
+        val offered=requireNotNull(invite);invite=null
+        val name=try {MotionClient(offered).health()} catch(e: java.io.IOException) {
+            error("Couldn’t reach the graphics PC. Turn on Tailscale on this phone, check the PC is running, then open the invite link again.")
+        }
+        val joined=offered.copy(member=name)
+        MotionConfigStore(getApplication()).save(joined);server=joined
+        notice="Connected as ${joined.member.ifEmpty {"the channel owner"}}"
+    }
+    fun open(id: String) = work {load(id)}
+    private suspend fun load(id: String) {
         voiceSetup=false
         resetCaptionDownloads();captionReview=null
         previewRecovery.reset()

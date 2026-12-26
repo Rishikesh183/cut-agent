@@ -20,7 +20,7 @@ import kotlin.coroutines.coroutineContext
 class Importer(private val context: Context,private val store: Store) {
     suspend fun import(uri: Uri): Source = withContext(Dispatchers.IO) {
         var name="Imported media"
-        context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) }
+        context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) name=it.getString(0) ?: name }
         val mime=context.contentResolver.getType(uri) ?: "application/octet-stream"
         val dir=File(context.filesDir,"sources").apply { mkdirs() }
         val id=newId(); val partial=File(dir,"$id.partial"); val file=File(dir,id)

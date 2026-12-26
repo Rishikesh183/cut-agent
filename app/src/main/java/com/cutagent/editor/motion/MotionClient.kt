@@ -3,6 +3,7 @@ package com.cutagent.editor.motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -19,6 +20,7 @@ import kotlin.coroutines.coroutineContext
 
 class MotionHttpException(val code: Int,detail: String): Exception(when(code) {
     401 ->"The motion server rejected the token. Check AI graphics settings."
+    403,429 ->detail.ifBlank {"The motion server does not allow this"}
     404 ->detail.ifBlank {"Not found on the motion server"}
     409 ->detail.ifBlank {"The server is still working on this job"}
     else ->"Motion server request failed (HTTP $code). ${detail.take(300)}"
@@ -91,7 +93,14 @@ class MotionClient(config: MotionConfig) {
     private fun job(body: String)=motionJson.decodeFromString(MotionJob.serializer(),body)
     private fun enc(value: String)=URLEncoder.encode(value,"UTF-8").replace("+","%20")
 
-    suspend fun health(): String=call("GET","/health")
+    /** Checks the connection and returns the editor's name on this PC, or "" for the creator. */
+    suspend fun health(): String=((motionJson.parseToJsonElement(call("GET","/health")) as JsonObject)["member"]?.jsonPrimitive?.content).orEmpty()
+
+    suspend fun teamRequests(): List<TeamRequest> =motionJson.decodeFromString(ListSerializer(TeamRequest.serializer()),call("GET","/team/requests"))
+    /** Starts exactly the request that was on screen; the PC refuses if the editor changed it since. */
+    suspend fun approve(request: TeamRequest) {call("POST","/team/requests/${enc(request.id)}/approve","application/json",{
+        it.write(buildJsonObject {put("at",request.at)}.toString().toByteArray())})}
+    suspend fun decline(id: String) {call("POST","/team/requests/${enc(id)}/decline","application/json",{it.write("{}".toByteArray())})}
 
     suspend fun create(video: File,videoName: String,srt: ByteArray,script: String,ratios: List<String>,provider: String,tighten: Boolean=false,style: String="",mode: String="talking",pace: String="auto"): MotionJob=job(multipart("/jobs",listOf(
         Part("video",videoName,"video/mp4",file=video),

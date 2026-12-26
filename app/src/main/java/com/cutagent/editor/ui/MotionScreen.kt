@@ -55,6 +55,7 @@ import java.util.Locale
                     !motion.loaded ->Unit
                     !motion.config.configured || settings ->MotionSettings(motion) {settings=false}
                     job==null ->MotionStart(vm,motion)
+                    job.request!=null && job.plan==null ->MotionWaiting("Waiting for the channel owner","Your video is on the PC. Tell them it’s ready: the AI starts when they tap Start AI in Team requests. You can leave this screen.")
                     job.status=="planning" ->MotionWaiting("${plannerName(job.provider)} is planning your graphics…","Usually under a minute. You can leave this screen; the job keeps running on your PC.")
                     job.status=="reviewing" ->MotionWaiting("Reviewing the edit…","The PC is looking at frames of your edit and the photos, then fixing what it finds. A few minutes.")
                     job.status=="rendering" && job.voice ->MotionWaiting("Claude is making your video…","${job.renders.size} of ${job.plan?.scenes?.size ?: 0} scenes done. About a minute each, then it checks its own work and fixes what it finds. You can leave this screen.")
@@ -78,10 +79,10 @@ import java.util.Locale
     var token by remember {mutableStateOf(motion.config.token)}
     Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Connect to your PC",fontWeight=FontWeight.SemiBold)
-        Text("Run the motion server on your PC and expose it with `tailscale serve`. Enter its HTTPS address and the HF_API_TOKEN you set there.",color=Muted,fontSize=13.sp)
-        OutlinedTextField(url,{url=it},label={Text("Server address")},placeholder={Text("https://my-pc.tailnet.ts.net")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Text("Run the motion server on your PC and expose it with `tailscale serve`. Enter its HTTPS address and the HF_API_TOKEN you set there. Editors: paste your invite link as the address and leave the token empty.",color=Muted,fontSize=13.sp)
+        OutlinedTextField(url,{url=it},label={Text("Server address or invite link")},placeholder={Text("https://my-pc.tailnet.ts.net")},singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(token,{token=it},label={Text("Server token")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-        Button(onClick={motion.saveConfig(url,token,onDone)},enabled=url.isNotBlank() && token.isNotBlank() && motion.working==null,modifier=Modifier.fillMaxWidth()) {Text("Test & save")}
+        Button(onClick={motion.saveConfig(url,token,onDone)},enabled=url.isNotBlank() && (token.isNotBlank() || TeamInvite.parse(url)!=null) && motion.working==null,modifier=Modifier.fillMaxWidth()) {Text("Test & save")}
         if(motion.config.configured) TextButton(onClick=onDone) {Text("Cancel")}
     }
 }
@@ -202,6 +203,7 @@ import java.util.Locale
         if(uri!=null && slot!=null) motion.uploadPhoto(slot,uri)}
     val idle=motion.working==null
     LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=12.dp)) {
+        if(job.request!=null || job.requestNote.isNotBlank()) item {RequestBanner(job)}
         if(job.status=="error") item {Text("The PC reported a problem: ${job.error}",color=MaterialTheme.colorScheme.error,fontSize=13.sp)}
         if(job.tightened.isNotBlank()) item {Text(job.tightened,color=if(job.voice) TrackAmber else Muted,fontSize=12.sp)}
         job.limits?.let {limits -> item {LimitsLine(limits)}}
@@ -268,7 +270,7 @@ import java.util.Locale
                     Icon(Icons.Outlined.Movie,null);Spacer(Modifier.width(8.dp));Text(when {job.status=="rendered" ->"Render again";job.voice ->"Make the video";else ->"Render graphics"})
                 }
                 OutlinedTextField(notes,{notes=it},label={Text("Notes for a new plan")},placeholder={Text("e.g. more graphics in the second half")},modifier=Modifier.fillMaxWidth())
-                Row(verticalAlignment=Alignment.CenterVertically) {
+                if(motion.config.member.isEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
                     Checkbox(rememberNotes,{rememberNotes=it},enabled=idle && notes.isNotBlank())
                     Text("Remember this for all future videos",fontSize=13.sp)
                 }
